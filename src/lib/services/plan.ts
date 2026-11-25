@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { addDays, startOfDay, toISODate } from "@/lib/utils";
-import { DISH_UPTAKE } from "@/lib/demo/rishihood/waste-model";
+import { effectiveDishUptake } from "@/lib/demo/rishihood/waste-model";
 import { planPurchases, type InventoryPlan, type PlannedMealInput, type StockInput } from "@/lib/prediction/inventory";
 import { forecastMeal } from "@/lib/services/forecast";
 
@@ -52,16 +52,20 @@ export async function buildPurchasePlan(date: Date, horizonDays = 4): Promise<{
     // actually has to be bought — not just what lands on the plate. Usage is
     // aggregated per ingredient across the whole meal, so an ingredient used by
     // several dishes (e.g. tomato in rajma, mix veg and salad) is totalled once.
+    const categoryCounts = new Map<string, number>();
+    for (const mi of menu.items) {
+      categoryCounts.set(mi.dish.category, (categoryCounts.get(mi.dish.category) ?? 0) + 1);
+    }
+
     const usage: Record<string, number> = {};
     for (const mi of menu.items) {
       const recipe = mi.dish.recipe;
       const prep = Math.min(0.5, Math.max(0, (recipe?.prepLossPct ?? 0) / 100));
       const cook = Math.min(0.6, Math.max(0, (recipe?.cookLossPct ?? 0) / 100));
       const yieldFactor = 1 / ((1 - prep) * (1 - cook));
-      // Not every diner takes every dish (fewer take salad than rice), so the
-      // batch the kitchen cooks for a dish is scaled by its expected uptake.
-      // Without this the requirement engine would systematically over-buy.
-      const uptake = DISH_UPTAKE[mi.dish.category] ?? 0.8;
+      // Scale each dish by how many options exist in the same category during
+      // this meal so the requirement engine never double-counts multi-choice items.
+      const uptake = effectiveDishUptake(mi.dish.category, categoryCounts.get(mi.dish.category) ?? 1);
       for (const ri of recipe?.items ?? []) {
         usage[ri.ingredientId] =
           (usage[ri.ingredientId] ?? 0) + ri.quantityPerServing * yieldFactor * uptake;

@@ -18,6 +18,7 @@ function refresh() {
   revalidatePath("/station");
   revalidatePath("/waste");
   revalidatePath("/dashboard");
+  revalidatePath("/admin");
 }
 
 /**
@@ -97,4 +98,132 @@ export async function setStationStatus(fd: FormData) {
   await prisma.station.update({ where: { id: str(fd, "stationId") }, data: { status } });
   refresh();
   success(path, `Station marked ${status.toLowerCase()}.`);
+}
+
+/**
+ * Real-time station telemetry simulator:
+ * Injects a realistic simulated event from smart weighing scales, tray drop-off
+ * stations, or kitchen prep points into the live database.
+ */
+export async function simulateLiveReadingAction(input: {
+  stationId?: string;
+  category?: "FOOD" | "RECYCLABLE" | "REJECT" | "ANOMALY";
+  subCategory?: string;
+  weightKg?: number;
+  notes?: string;
+}) {
+  await requireRole([...ALLOWED]);
+  const today = startOfDay(new Date());
+
+  let station = input.stationId
+    ? await prisma.station.findUnique({ where: { id: input.stationId } })
+    : await prisma.station.findFirst({ where: { status: "ONLINE" } });
+
+  if (!station) {
+    station = await prisma.station.findFirst();
+  }
+  if (!station) return { ok: false, error: "No station available." };
+
+  const isAnomaly = input.category === "ANOMALY";
+  const cat = isAnomaly ? "FOOD" : (input.category || "FOOD");
+  const subCat = isAnomaly ? "UNSERVED" : (input.subCategory || "PLATE");
+  const weight = input.weightKg && input.weightKg > 0
+    ? round(input.weightKg, 2)
+    : isAnomaly
+      ? round(12.5 + Math.random() * 8, 2)
+      : round(0.8 + Math.random() * 2.4, 2);
+
+  const dest = cat === "FOOD" ? "COMPOST" : cat === "RECYCLABLE" ? "RECYCLE" : "DISPOSAL";
+
+  const currentHour = new Date().getHours();
+  const mealType = currentHour < 11 ? "BREAKFAST" : currentHour < 16 ? "LUNCH" : currentHour < 19 ? "SNACKS" : "DINNER";
+
+  // Pick a dish actually on today's menu for this meal (fallback to active dish list)
+  const todayMenu = await prisma.menu.findUnique({
+    where: { date_mealType: { date: today, mealType } },
+    include: { items: { include: { dish: true } } },
+  });
+  const menuDishes = todayMenu?.items.map((i) => i.dish) ?? [];
+  const dishPool = menuDishes.length > 0 ? menuDishes : await prisma.dish.findMany({ take: 12 });
+  const dish = dishPool.length > 0 ? dishPool[Math.floor(Math.random() * dishPool.length)] : null;
+
+  const record = await prisma.wasteRecord.create({
+    data: {
+      date: today,
+      category: cat,
+      subCategory: subCat,
+      source: "STATION",
+      location: station.location,
+      weightKg: weight,
+      treatmentDestination: dest,
+      mealType,
+      dishId: dish?.id,
+      notes: input.notes || `Live simulated reading from ${station.name}${dish ? ` (${dish.name})` : ""}`,
+    },
+  });
+
+  let anomalyCreated = false;
+  if (isAnomaly) {
+    const [mealWasteAgg, pred] = await Promise.all([
+      prisma.wasteRecord.aggregate({
+        where: { date: today, mealType, category: "FOOD" },
+        _sum: { weightKg: true },
+      }),
+      prisma.wastePrediction.findUnique({
+        where: { date_mealType: { date: today, mealType } },
+      }),
+    ]);
+    const totalMealKg = round(mealWasteAgg._sum.weightKg ?? weight, 1);
+    const expected = round(pred?.expectedKg ?? Math.max(8, totalMealKg - weight), 1);
+    const variance = expected > 0 ? round(((totalMealKg - expected) / expected) * 100, 1) : 65;
+    await prisma.wasteAnomaly.create({
+      data: {
+        date: today,
+        mealType,
+        expectedKg: expected,
+        actualKg: totalMealKg,
+        variancePct: Math.max(variance, 30),
+        severity: "HIGH",
+        status: "OPEN",
+        summary: `Simulated surge in ${mealType.toLowerCase()} waste: +${weight} kg logged (${totalMealKg} kg total vs ${expected} kg expected).`,
+        contributors: JSON.stringify([
+          { factor: "Unserved banquet food overproduction", detail: `Sudden +${weight} kg surplus logged at ${station.name}.`, weight: 60 },
+          { factor: "Attendance shortfall vs prediction", detail: "Turnout trailed meal forecast.", weight: 40 },
+        ]),
+      },
+    });
+    anomalyCreated = true;
+  }
+
+  const orgAdd = cat === "FOOD" ? weight : 0;
+  const recAdd = cat === "RECYCLABLE" ? weight : 0;
+  const rejAdd = cat === "REJECT" ? weight : 0;
+
+  await prisma.station.update({
+    where: { id: station.id },
+    data: {
+      organicKg: round(station.organicKg + orgAdd, 2),
+      recyclableKg: round(station.recyclableKg + recAdd, 2),
+      rejectKg: round(station.rejectKg + rejAdd, 2),
+      currentWeightKg: round(station.currentWeightKg + weight, 2),
+      status: "ONLINE",
+    },
+  });
+
+  refresh();
+
+  return {
+    ok: true,
+    message: `Logged ${weight} kg ${cat.toLowerCase()} waste at ${station.name}.`,
+    reading: {
+      id: record.id,
+      stationName: station.name,
+      category: cat,
+      weightKg: weight,
+      mealType,
+      dishName: dish?.name,
+      anomalyCreated,
+      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+    },
+  };
 }

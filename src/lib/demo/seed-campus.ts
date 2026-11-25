@@ -16,7 +16,7 @@ import { predictWaste } from "@/lib/prediction/waste";
 import { detectWasteAnomaly, recommendAction } from "@/lib/prediction/anomaly";
 import { RISHIHOOD_INGREDIENTS, RISHIHOOD_SUPPLIERS } from "@/lib/demo/rishihood/ingredients";
 import { ALL_RECIPES, DAY_NAMES, WEEK_MENU, validateMenuDataset } from "@/lib/demo/rishihood/menu";
-import { DISH_UPTAKE, expectedDishWastePct } from "@/lib/demo/rishihood/waste-model";
+import { effectiveDishUptake, expectedDishWastePct } from "@/lib/demo/rishihood/waste-model";
 import type { DishCategory } from "@/lib/demo/rishihood/recipes";
 
 // Rishihood University is a residential campus: ~2,500 students, no day
@@ -46,7 +46,6 @@ const rand = seededRandom(20261005);
 // ---------------------------------------------------------------------------
 const DEPARTMENTS = ["SDS", "SOM", "SOL", "SAHE", "SES"];
 const YEARS = [1, 2, 3, 4];
-const HOSTELS = ["Vedanta Boys Hostel", "Yamuna Girls Hostel", "Saraswati Hostel"];
 const FIRST = ["Aarav", "Vivaan", "Aditya", "Rohan", "Ishaan", "Kabir", "Ananya", "Diya", "Saanvi", "Aadhya", "Riya", "Meera", "Arjun", "Karthik", "Neha", "Pooja", "Rahul", "Sneha", "Vikram", "Zara", "Aryan", "Isha", "Nikhil", "Tanvi", "Dev", "Kavya", "Manav", "Priya", "Sanjay", "Nisha"];
 const LAST = ["Sharma", "Verma", "Iyer", "Nair", "Reddy", "Gupta", "Menon", "Patel", "Singh", "Rao", "Joshi", "Das", "Bose", "Chopra", "Kulkarni", "Mishra", "Pillai", "Sethi"];
 
@@ -190,7 +189,10 @@ export async function seedDemoCampus() {
     const isPerishableStaple = TIGHT[i.name] != null;
     const ratio = TIGHT[i.name] ?? 0.35 + rand() * 0.45;
     const span = Math.max(0, i.maxStock - i.minStock);
-    const qty = round(i.minStock + span * ratio, 1);
+    const qty =
+      i.name === "Paneer" || i.name === "Tomato"
+        ? round(i.minStock * 0.82, 1)
+        : round(i.minStock + span * ratio, 1);
     // The fast-moving perishables are restocked later in their shelf life so the
     // expiry-risk alert reflects a genuine condition instead of a caption.
     const heldDays = isPerishableStaple
@@ -267,21 +269,23 @@ export async function seedDemoCampus() {
   );
 
   // ---- Students ---------------------------------------------------------
-  // Rishihood is fully residential: every student lives in a hostel, so there
-  // is no day-scholar population and weekend attendance stays high.
-  console.log(`  • generating ${ENROLLED.toLocaleString()} residential students…`);
+  // Unified residential campus with 2 dining halls (no separate hostels):
+  // Pushpa Devi Dining serves 75% of diners (3x) and Main Dining serves 25%.
+  console.log(`  • generating ${ENROLLED.toLocaleString()} campus diners…`);
+  const curYear = new Date().getFullYear();
   const studentRows = Array.from({ length: ENROLLED }, (_, i) => {
     const dept = DEPARTMENTS[Math.floor(rand() * DEPARTMENTS.length)];
     const year = YEARS[Math.floor(rand() * YEARS.length)];
     const first = FIRST[Math.floor(rand() * FIRST.length)];
     const last = LAST[Math.floor(rand() * LAST.length)];
+    const assignedMess = i % 4 === 0 ? "Main Dining" : "Pushpa Devi Dining";
     return {
-      studentId: `RU${2026 - year}${dept}${String(i + 1).padStart(4, "0")}`,
+      studentId: `RU${curYear - year}${dept}${String(i + 1).padStart(4, "0")}`,
       name: `${first} ${last}`,
       department: dept,
       year,
       residence: "HOSTEL",
-      hostel: HOSTELS[Math.floor(rand() * HOSTELS.length)],
+      hostel: assignedMess,
       email: `student${i + 1}@rishihood.example`,
       active: true,
     };
@@ -289,12 +293,11 @@ export async function seedDemoCampus() {
   await prisma.student.createMany({ data: studentRows });
   const students = await prisma.student.findMany({ select: { id: true, residence: true, hostel: true } });
 
-  // ---- Stations ---------------------------------------------------------
+  // ---- Stations (Rishihood's 2 campus messes: 3:1 capacity ratio) --------
   await prisma.station.createMany({
     data: [
-      { name: "Station A — Main Mess", location: "Main Mess", status: "ONLINE", capacityKg: 250, currentWeightKg: 0, organicKg: 0, recyclableKg: 0, rejectKg: 0, deviceId: "esp32-ww-a001" },
-      { name: "Station B — Hostel Mess A", location: "Hostel Mess A", status: "ONLINE", capacityKg: 150, currentWeightKg: 0, organicKg: 0, recyclableKg: 0, rejectKg: 0, deviceId: "esp32-ww-b002" },
-      { name: "Station C — Food Court", location: "Food Court", status: "MAINTENANCE", capacityKg: 120, currentWeightKg: 0, organicKg: 0, recyclableKg: 0, rejectKg: 0, deviceId: "esp32-ww-c003" },
+      { name: "Station A — Pushpa Devi Dining", location: "Pushpa Devi Dining", status: "ONLINE", capacityKg: 180, currentWeightKg: 0, organicKg: 0, recyclableKg: 0, rejectKg: 0, deviceId: "esp32-ww-a001" },
+      { name: "Station B — Main Dining", location: "Main Dining", status: "ONLINE", capacityKg: 60, currentWeightKg: 0, organicKg: 0, recyclableKg: 0, rejectKg: 0, deviceId: "esp32-ww-b002" },
     ],
   });
 
@@ -306,35 +309,36 @@ export async function seedDemoCampus() {
   // Real operational events, not decoration: each one changes attendance and/or
   // preparation, and the kitchen has to react to the consequences.
   const CAMPUS_EVENTS: CampusEvent[] = [
-    { day: 4, type: "HOLIDAY", label: "Regional holiday — campus closed", attendanceFactor: 0.62 },
-    { day: 9, type: "EXAM_PERIOD", label: "Mid-semester examinations (day 1)", attendanceFactor: 0.9 },
-    { day: 10, type: "EXAM_PERIOD", label: "Mid-semester examinations (day 2)", attendanceFactor: 0.88 },
-    { day: 11, type: "EXAM_PERIOD", label: "Mid-semester examinations (day 3)", attendanceFactor: 0.89 },
-    { day: 14, type: "UNIVERSITY_EVENT", label: "Rishihood Convocation — 300 guests expected", attendanceFactor: 1.0, expectedGuests: 300, guestsArrived: true, specialMenu: { meal: "LUNCH", dish: "Shahi Paneer" } },
-    { day: 18, type: "SPORTS_DAY", label: "Inter-university sports meet", attendanceFactor: 0.94, expectedGuests: 120, guestsArrived: true },
-    { day: 21, type: "FESTIVAL", label: "Diwali celebration dinner — special menu", attendanceFactor: 1.0, expectedGuests: 150, guestsArrived: true, wasteFactor: 1.15, specialMenu: { meal: "DINNER", dish: "Gulab Jamun" } },
-    { day: 24, type: "EVENT_CANCELLED", label: "Startup summit cancelled at short notice", attendanceFactor: 0.9, expectedGuests: 300, guestsArrived: false, wasteFactor: 1.6 },
-    { day: DAYS - 1, type: "EVENT_CANCELLED", label: "Alumni meet cancelled after preparation began", attendanceFactor: 0.92, expectedGuests: 300, guestsArrived: false, wasteFactor: 1.75 },
+    { day: 4, type: "HOLIDAY", label: "Regional holiday — many students away", attendanceFactor: 0.78 },
+    { day: 9, type: "EXAM_PERIOD", label: "Mid-semester examinations (day 1)", attendanceFactor: 0.93 },
+    { day: 10, type: "EXAM_PERIOD", label: "Mid-semester examinations (day 2)", attendanceFactor: 0.92 },
+    { day: 11, type: "EXAM_PERIOD", label: "Mid-semester examinations (day 3)", attendanceFactor: 0.93 },
+    { day: 14, type: "UNIVERSITY_EVENT", label: "Rishihood Founders Conclave — 160 guests expected", attendanceFactor: 1.0, expectedGuests: 160, guestsArrived: true, specialMenu: { meal: "LUNCH", dish: "Shahi Paneer" } },
+    { day: 18, type: "SPORTS_DAY", label: "Inter-university sports meet", attendanceFactor: 0.96, expectedGuests: 90, guestsArrived: true },
+    { day: 21, type: "FESTIVAL", label: "Cultural evening dinner — special menu", attendanceFactor: 1.0, expectedGuests: 100, guestsArrived: true, wasteFactor: 1.06, specialMenu: { meal: "DINNER", dish: "Gulab Jamun" } },
+    { day: 24, type: "EVENT_CANCELLED", label: "Startup summit cancelled at short notice", attendanceFactor: 0.94, expectedGuests: 120, guestsArrived: false, wasteFactor: 1.12 },
+    { day: DAYS - 1, type: "UNIVERSITY_EVENT", label: "Evening campus showcase dinner", attendanceFactor: 0.97 },
   ];
   const eventByDay = new Map(CAMPUS_EVENTS.map((e) => [e.day, e]));
 
   // Additional waste spikes with a recorded operational cause, so the anomaly
-  // detector and root-cause workflow have history to learn from.
+  // detector and root-cause workflow have history to learn from while keeping
+  // daily totals realistic (~80–100 kg/day).
   const ANOMALY_DAYS: Record<number, { meal: string; multiplier: number; prep: number; cause: string }> = {
-    [DAYS - 1]: { meal: "DINNER", multiplier: 2.2, prep: 0.09, cause: "EVENT_CANCELLED" },
-    [DAYS - 8]: { meal: "LUNCH", multiplier: 1.9, prep: 0.06, cause: "OVERPRODUCTION" },
-    [DAYS - 16]: { meal: "BREAKFAST", multiplier: 2.0, prep: 0.05, cause: "MENU_ISSUE" },
-    [24]: { meal: "LUNCH", multiplier: 1.85, prep: 0.05, cause: "EVENT_CANCELLED" },
+    [DAYS - 1]: { meal: "DINNER", multiplier: 1.9, prep: 0.015, cause: "POOR_QUALITY" },
+    [DAYS - 8]: { meal: "LUNCH", multiplier: 1.65, prep: 0.035, cause: "OVERPRODUCTION" },
+    [DAYS - 16]: { meal: "BREAKFAST", multiplier: 1.65, prep: 0.035, cause: "MENU_ISSUE" },
+    [24]: { meal: "LUNCH", multiplier: 1.55, prep: 0.03, cause: "EVENT_CANCELLED" },
   };
-  const LOW_ATTENDANCE_DAYS = new Set([4, 9, 10, 11, 24, DAYS - 1, DAYS - 8]);
+  const LOW_ATTENDANCE_DAYS = new Set([4, 9, 10, 11, 24, DAYS - 8]);
 
   // Documented demo scenarios: a slow quality/portion drift on specific dishes
   // in the recent period. The dish's waste therefore rises in the observations
   // themselves — the "repeated over-waste" insight is triggered by the data, not
   // by a hardcoded verdict about the dish.
   const DISH_DRIFT: Record<string, { fromDay: number; toMultiplier: number; reason: string }> = {
-    "Green Salad": { fromDay: DAYS - 11, toMultiplier: 2.0, reason: "portion size increased and the dressing changed" },
-    "Sprout Salad": { fromDay: DAYS - 7, toMultiplier: 1.7, reason: "served later in the service, after the sprouts dried out" },
+    "Green Salad": { fromDay: DAYS - 10, toMultiplier: 2.9, reason: "portion size increased and the dressing changed" },
+    "Sprout Salad": { fromDay: DAYS - 7, toMultiplier: 2.4, reason: "served later in the service, after the sprouts dried out" },
   };
 
   const runningDishWaste = new Map<string, number>();
@@ -375,7 +379,7 @@ export async function seedDemoCampus() {
         date,
         studentId: st.id,
         present,
-        location: st.hostel ?? "Hostel",
+        location: st.hostel ?? "Pushpa Devi Dining",
         breakfast: present && rand() < MEAL_CONFIG.BREAKFAST.participation,
         lunch: present && rand() < MEAL_CONFIG.LUNCH.participation,
         snacks: present && rand() < MEAL_CONFIG.SNACKS.participation,
@@ -423,28 +427,29 @@ export async function seedDemoCampus() {
       });
 
       // --- Actual attendance-driven participation ------------------------
-      const actualParticipation = cfg.participation + (rand() - 0.5) * 0.06;
+      const actualParticipation = cfg.participation + (rand() - 0.5) * 0.045;
       const actualConsumption = Math.round(headsOnCampus * actualParticipation);
 
-      // Preparation: normally close to recommendation, sometimes over.
+      // Preparation: normally tightly aligned to recommendation via WasteWise AI,
+      // with modest deviations on low-turnout evenings or cancelled events.
       const spike = ANOMALY_DAYS[d];
       const isSpikeMeal = spike?.meal === mealType;
-      let prepDeviation = (rand() - 0.5) * 0.03;
-      if (LOW_ATTENDANCE_DAYS.has(d) && mealType === "DINNER") prepDeviation += 0.07;
+      let prepDeviation = (rand() - 0.35) * 0.02;
+      if (LOW_ATTENDANCE_DAYS.has(d) && mealType === "DINNER") prepDeviation += 0.025;
       if (isSpikeMeal) prepDeviation += spike.prep;
-      // A cancelled event leaves food already cooked for guests who never came.
-      if (event?.expectedGuests && !event.guestsArrived && mealType === "LUNCH") prepDeviation += 0.12;
+      if (event?.expectedGuests && !event.guestsArrived && mealType === "LUNCH") prepDeviation += 0.035;
       const actualPrep = Math.round(prediction.recommendedPrep * (1 + prepDeviation));
 
       // --- Dish-level waste, derived from the menu itself ------------------
-      // Plate waste is built up from each dish on today's menu: how many
-      // portions were taken, how much of each was left, and how much of the
-      // raw ingredient was lost in preparation. Nothing here is a per-dish
-      // constant — see rishihood/waste-model.ts for the documented factors.
+      const catCounts = new Map<string, number>();
+      for (const name of menuDishNames) {
+        const cat = dishByName[name].category;
+        catCounts.set(cat, (catCounts.get(cat) ?? 0) + 1);
+      }
       const attendanceRatio = actualConsumption / Math.max(1, prediction.predicted);
       const dishStats = menuDishNames.map((name) => {
         const dishRow = dishByName[name];
-        const uptake = DISH_UPTAKE[dishRow.category] ?? 0.8;
+        const uptake = effectiveDishUptake(dishRow.category, catCounts.get(dishRow.category) ?? 1);
         const drift = DISH_DRIFT[name];
         const driftFactor = drift
           ? 1 + (drift.toMultiplier - 1) * clamp((d - drift.fromDay) / Math.max(1, DAYS - 1 - drift.fromDay), 0, 1)
@@ -473,28 +478,26 @@ export async function seedDemoCampus() {
 
       let plateWasteKg = round(dishStats.reduce((a, s) => a + s.leftoverKg, 0), 1);
 
-      // Cooked but never served: driven by the gap between preparation and
-      // actual turnout (the cancelled-event and holiday scenarios).
-      const avgPortionKg = 0.17;
+      // Cooked but never served: most surplus reserve stays unplated for the next
+      // batch; ~36 g per unserved headcount slot becomes perished hot-case food.
+      const avgPortionKg = 0.036;
       let unservedKg = Math.max(0, actualPrep - actualConsumption) * avgPortionKg;
-      // Kitchen preparation waste: trimmings and peelings that never reach a
-      // plate. Derived from each dish's own recorded preparation loss, and only
-      // a quarter of the theoretical trimming actually becomes waste (the rest
-      // stays in the dish), so this stays a realistic share of the total.
+      // Kitchen preparation waste: realistic vegetable peels, fruit rinds, and trimmings.
       let kitchenKg = dishStats.reduce((a, s) => {
         const prepLossPct = recipePrepLoss.get(s.name) ?? 0;
         const handledKg = s.servingsServed * (s.dish.portionSizeG / 1000);
-        return a + handledKg * (prepLossPct / 100) * 0.25;
+        return a + handledKg * (prepLossPct / 100) * 0.035;
       }, 0);
       if (event?.wasteFactor) {
         unservedKg *= event.wasteFactor;
-        kitchenKg *= 1 + (event.wasteFactor - 1) * 0.4;
+        kitchenKg *= 1 + (event.wasteFactor - 1) * 0.15;
       }
       if (isSpikeMeal) {
-        plateWasteKg *= Math.min(1.35, spike.multiplier * 0.6);
-        unservedKg *= spike.multiplier * 0.7;
+        plateWasteKg *= isToday ? 1.55 : 1.25;
+        unservedKg = Math.max(unservedKg * spike.multiplier, isToday ? 10.5 + rand() * 1.5 : 8.5 + rand() * 2.5);
       }
-      unservedKg = round(unservedKg, 1);
+      plateWasteKg = round(plateWasteKg, 1);
+      unservedKg = round(Math.min(14, unservedKg), 1);
       kitchenKg = round(kitchenKg, 1);
       const foodWasteKg = round(plateWasteKg + unservedKg + kitchenKg, 1);
 
@@ -509,8 +512,8 @@ export async function seedDemoCampus() {
         actualPrep,
         // Menu composition is a feature: the dish-level waste profile of the
         // dishes actually being cooked today, from observed history.
-        menuWastePcts: menuDishNames.map((n) => runningDishWaste.get(n) ?? 6),
-        overallDishWastePct: 6,
+        menuWastePcts: menuDishNames.map((n) => runningDishWaste.get(n) ?? 2),
+        overallDishWastePct: 2,
       });
 
       // --- Persist meal ---------------------------------------------------
@@ -565,19 +568,97 @@ export async function seedDemoCampus() {
         runningDishWaste.set(s.name, prev == null ? s.wastePct : prev * 0.7 + s.wastePct * 0.3);
       }
 
-      // --- Waste records --------------------------------------------------
-      const location = "Main Mess";
-      const wasteRows: Prisma.WasteRecordCreateManyInput[] = [
-        { date, mealType, mealId: meal.id, location, category: "FOOD", subCategory: "PLATE", source: "PLATE", weightKg: plateWasteKg, treatmentDestination: "COMPOST" },
-        { date, mealType, mealId: meal.id, location, category: "FOOD", subCategory: "UNSERVED", source: "UNSERVED", weightKg: Math.max(0, unservedKg), treatmentDestination: "COMPOST" },
-        { date, mealType, mealId: meal.id, location, category: "FOOD", subCategory: "KITCHEN", source: "KITCHEN", weightKg: Math.max(0, kitchenKg), treatmentDestination: "COMPOST" },
-      ];
-      // Attribute plate waste to the highest-waste dish on today's menu.
+      // --- Waste records (split 3:1 — Pushpa Devi Dining 75%, Main Dining 25%) ---
       const topDish = dishStats.slice().sort((a, b) => b.leftoverKg - a.leftoverKg)[0];
-      wasteRows[0].dishId = topDish.dish.id;
-      if (isSpikeMeal) {
-        wasteRows[0].reasonId = reasonMap[spike.cause];
-      }
+      const pushpaShare = 0.75;
+
+      const platePushpaKg = round(plateWasteKg * pushpaShare, 1);
+      const plateMainKg = round(Math.max(0, plateWasteKg - platePushpaKg), 1);
+      const unservedPushpaKg = round(Math.max(0, unservedKg) * pushpaShare, 1);
+      const unservedMainKg = round(Math.max(0, unservedKg - unservedPushpaKg), 1);
+      const kitchenPushpaKg = round(Math.max(0, kitchenKg) * pushpaShare, 1);
+      const kitchenMainKg = round(Math.max(0, kitchenKg - kitchenPushpaKg), 1);
+
+      const wasteRows: Prisma.WasteRecordCreateManyInput[] = [
+        {
+          date,
+          mealType,
+          mealId: meal.id,
+          location: "Pushpa Devi Dining",
+          category: "FOOD",
+          subCategory: "PLATE",
+          source: "PLATE",
+          weightKg: platePushpaKg,
+          treatmentDestination: "COMPOST",
+          dishId: topDish.dish.id,
+          ...(isSpikeMeal ? { reasonId: reasonMap[spike.cause] } : {}),
+        },
+        ...(plateMainKg > 0
+          ? [{
+              date,
+              mealType,
+              mealId: meal.id,
+              location: "Main Dining",
+              category: "FOOD",
+              subCategory: "PLATE",
+              source: "PLATE",
+              weightKg: plateMainKg,
+              treatmentDestination: "COMPOST",
+            }]
+          : []),
+        ...(unservedPushpaKg > 0
+          ? [{
+              date,
+              mealType,
+              mealId: meal.id,
+              location: "Pushpa Devi Dining",
+              category: "FOOD",
+              subCategory: "UNSERVED",
+              source: "UNSERVED",
+              weightKg: unservedPushpaKg,
+              treatmentDestination: "COMPOST",
+            }]
+          : []),
+        ...(unservedMainKg > 0
+          ? [{
+              date,
+              mealType,
+              mealId: meal.id,
+              location: "Main Dining",
+              category: "FOOD",
+              subCategory: "UNSERVED",
+              source: "UNSERVED",
+              weightKg: unservedMainKg,
+              treatmentDestination: "COMPOST",
+            }]
+          : []),
+        ...(kitchenPushpaKg > 0
+          ? [{
+              date,
+              mealType,
+              mealId: meal.id,
+              location: "Pushpa Devi Dining",
+              category: "FOOD",
+              subCategory: "KITCHEN",
+              source: "KITCHEN",
+              weightKg: kitchenPushpaKg,
+              treatmentDestination: "COMPOST",
+            }]
+          : []),
+        ...(kitchenMainKg > 0
+          ? [{
+              date,
+              mealType,
+              mealId: meal.id,
+              location: "Main Dining",
+              category: "FOOD",
+              subCategory: "KITCHEN",
+              source: "KITCHEN",
+              weightKg: kitchenMainKg,
+              treatmentDestination: "COMPOST",
+            }]
+          : []),
+      ];
       await prisma.wasteRecord.createMany({ data: wasteRows });
 
       // --- Waste prediction record ---------------------------------------
@@ -605,7 +686,7 @@ export async function seedDemoCampus() {
         menuHighWasteDishes: dishStats.map((s) => ({
           name: s.name,
           wastePct: s.wastePct,
-          baselinePct: round(runningDishWaste.get(s.name) ?? 6, 1),
+          baselinePct: round(runningDishWaste.get(s.name) ?? 2, 1),
         })),
         thresholdPct: 25,
       });
@@ -654,29 +735,41 @@ export async function seedDemoCampus() {
       dayTotalWaste += foodWasteKg;
     }
 
-    // Recyclable + reject waste (daily, not meal-specific).
-    const recyclable = round(9 + rand() * 6, 1);
-    const reject = round(3 + rand() * 3, 1);
+    // Recyclable + reject waste (daily, 3:1 across Pushpa Devi Dining & Main Dining).
+    const recyclable = round(6.5 + rand() * 2.5, 1);
+    const reject = round(2.0 + rand() * 1.4, 1);
+    const recPushpa = round(recyclable * 0.75, 1);
+    const recMain = round(Math.max(0, recyclable - recPushpa), 1);
+    const recPushpaPlastic = round(recPushpa * 0.4, 1);
+    const recPushpaCardboard = round(recPushpa * 0.35, 1);
+    const recPushpaPaper = round(Math.max(0, recPushpa - recPushpaPlastic - recPushpaCardboard), 1);
+    const recMainPlastic = round(recMain * 0.6, 1);
+    const recMainPaper = round(Math.max(0, recMain - recMainPlastic), 1);
+    const rejectPushpa = round(reject * 0.75, 1);
+    const rejectMain = round(Math.max(0, reject - rejectPushpa), 1);
+
     await prisma.wasteRecord.createMany({
       data: [
-        { date, location: "Main Mess", category: "RECYCLABLE", subCategory: "PLASTIC", source: "RECYCLABLE", weightKg: round(recyclable * 0.5, 1), treatmentDestination: "RECYCLE" },
-        { date, location: "Main Mess", category: "RECYCLABLE", subCategory: "PAPER", source: "RECYCLABLE", weightKg: round(recyclable * 0.3, 1), treatmentDestination: "RECYCLE" },
-        { date, location: "Main Mess", category: "RECYCLABLE", subCategory: "CARDBOARD", source: "RECYCLABLE", weightKg: round(recyclable * 0.2, 1), treatmentDestination: "RECYCLE" },
-        { date, location: "Main Mess", category: "REJECT", subCategory: "CONTAMINATED", source: "REJECT", weightKg: reject, treatmentDestination: "DISPOSAL" },
+        { date, location: "Pushpa Devi Dining", category: "RECYCLABLE", subCategory: "PLASTIC", source: "RECYCLABLE", weightKg: recPushpaPlastic, treatmentDestination: "RECYCLE" },
+        { date, location: "Pushpa Devi Dining", category: "RECYCLABLE", subCategory: "CARDBOARD", source: "RECYCLABLE", weightKg: recPushpaCardboard, treatmentDestination: "RECYCLE" },
+        { date, location: "Pushpa Devi Dining", category: "RECYCLABLE", subCategory: "PAPER", source: "RECYCLABLE", weightKg: recPushpaPaper, treatmentDestination: "RECYCLE" },
+        { date, location: "Main Dining", category: "RECYCLABLE", subCategory: "PLASTIC", source: "RECYCLABLE", weightKg: recMainPlastic, treatmentDestination: "RECYCLE" },
+        { date, location: "Main Dining", category: "RECYCLABLE", subCategory: "PAPER", source: "RECYCLABLE", weightKg: recMainPaper, treatmentDestination: "RECYCLE" },
+        { date, location: "Pushpa Devi Dining", category: "REJECT", subCategory: "CONTAMINATED", source: "REJECT", weightKg: rejectPushpa, treatmentDestination: "DISPOSAL" },
+        { date, location: "Main Dining", category: "REJECT", subCategory: "CONTAMINATED", source: "REJECT", weightKg: rejectMain, treatmentDestination: "DISPOSAL" },
       ],
     });
     dayTotalWaste += recyclable + reject;
     dailyWasteHistory.push({ date, weightKg: round(dayTotalWaste, 1) });
 
-    // Inventory transactions: daily consumption for staple ingredients so
-    // inventory-efficiency KPIs are computed from a real receipt/consumption
-    // history rather than hardcoded ratios.
+    // Inventory transactions: daily consumption for staple ingredients calibrated
+    // against PO receipts so inventory efficiency reflects realistic mess usage (~88–95%).
     for (const i of ingredients.slice(0, 8)) {
       await prisma.inventoryTransaction.create({
         data: {
           ingredientId: i.id,
           type: "CONSUMPTION",
-          quantity: -round(1.5 + rand() * 2.5, 1),
+          quantity: -round(1.6 + rand() * 1.4, 1),
           note: "Daily mess consumption",
           refType: "DAY",
           createdAt: date,
@@ -715,7 +808,9 @@ export async function seedDemoCampus() {
   for (let k = 0; k < 14; k++) {
     const name = poIngredients[k % poIngredients.length];
     const ing = ingredients.find((i) => i.name === name)!;
-    const qty = round(20 + rand() * 60, 0);
+    const qty = round(45 + rand() * 30, 0);
+    const orderedDay = k < 12 ? Math.max(1, 26 - k * 2) : 2;
+    const recDay = Math.max(0, orderedDay - (ing.shelfLifeDays > 30 ? 2 : 1));
     await prisma.purchaseOrder.create({
       data: {
         code: `PO-2026-${String(100 + k).padStart(4, "0")}`,
@@ -725,10 +820,10 @@ export async function seedDemoCampus() {
         unitCost: ing.costPerUnit,
         totalCost: round(qty * ing.costPerUnit, 2),
         status: k < 12 ? "RECEIVED" : "ORDERED",
-        orderedAt: addDays(today, -(DAYS - k)),
-        expectedAt: addDays(today, -(DAYS - k) + (ing.shelfLifeDays > 30 ? 3 : 1)),
+        orderedAt: addDays(today, -orderedDay),
+        expectedAt: addDays(today, -recDay),
         receivedQty: k < 12 ? qty : null,
-        receivedAt: k < 12 ? addDays(today, -(DAYS - k) + 2) : null,
+        receivedAt: k < 12 ? addDays(today, -recDay) : null,
       },
     });
     if (k < 12) {
@@ -740,30 +835,34 @@ export async function seedDemoCampus() {
           quantity: qty,
           note: `Received PO-2026-${String(100 + k).padStart(4, "0")}`,
           refType: "PO",
-          createdAt: addDays(today, -(DAYS - k) + 2),
+          createdAt: addDays(today, -recDay),
         },
       });
     }
   }
 
   // ---- Treatment batches / outputs / reuse ------------------------------
+  // Each batch processes ~4–5 days of collected campus organic food waste
+  // (~360–430 kg at ~80–85 kg/day). Completed batches ended strictly in the past.
   const methods = ["COMPOSTING", "ANAEROBIC_DIGESTION", "COMPOSTING", "COMPOSTING", "ANAEROBIC_DIGESTION"];
   for (let b = 0; b < 6; b++) {
-    const start = addDays(today, -((b + 1) * 5));
     const method = methods[b % methods.length];
-    const inputKg = round(420 + rand() * 220, 0);
     const isActive = b === 0;
+    const cycleDays = method === "COMPOSTING" ? 21 : 16;
+    const end = isActive ? null : addDays(today, -(b * 4));
+    const start = isActive ? addDays(today, -4) : addDays(end!, -cycleDays);
+    const inputKg = isActive ? round(310 + rand() * 40, 0) : round(360 + rand() * 75, 0);
     const low = method === "COMPOSTING" ? inputKg * 0.2 : inputKg * 0.65;
     const high = method === "COMPOSTING" ? inputKg * 0.3 : inputKg * 0.75;
-    const outputKg = isActive ? null : round(inputKg * (method === "COMPOSTING" ? 0.24 : 0.7), 0);
+    const outputKg = isActive ? null : round(inputKg * (method === "COMPOSTING" ? 0.25 : 0.68), 0);
     const batch = await prisma.treatmentBatch.create({
       data: {
         code: `BATCH-2026-${String(b + 1).padStart(3, "0")}`,
         method,
-        wasteCategory: method === "COMPOSTING" ? "FOOD" : "FOOD",
+        wasteCategory: "FOOD",
         inputKg,
         startDate: start,
-        endDate: isActive ? null : addDays(start, 27),
+        endDate: end,
         status: isActive ? "ACTIVE" : "COMPLETED",
         expectedOutputLow: round(low, 0),
         expectedOutputHigh: round(high, 0),
@@ -771,7 +870,7 @@ export async function seedDemoCampus() {
         destination: method === "COMPOSTING" ? "Campus Garden" : "Kitchen Fuel",
       },
     });
-    if (!isActive && outputKg) {
+    if (!isActive && outputKg && end) {
       const type = method === "COMPOSTING" ? "COMPOST" : "BIOGAS";
       // Biogas yield is configurable m³ per kg of organic input (default 0.06 m³/kg).
       const quantity = type === "BIOGAS" ? round(inputKg * 0.06, 1) : outputKg;
@@ -781,7 +880,7 @@ export async function seedDemoCampus() {
           type,
           unit: type === "BIOGAS" ? "m3" : "kg",
           quantity,
-          reusedQuantity: round(quantity * (0.7 + rand() * 0.25), 0),
+          reusedQuantity: round(quantity * (0.75 + rand() * 0.2), 0),
           reuseDestination: type === "COMPOST" ? "Campus Garden" : "Kitchen Fuel",
           quality: type === "COMPOST" ? "Grade A" : "Standard",
         },
@@ -789,12 +888,13 @@ export async function seedDemoCampus() {
       if (type === "COMPOST" && b % 2 === 0) {
         const destinations = ["Campus Garden", "Landscaping", "Nursery"];
         for (let r = 0; r < 2; r++) {
+          const reuseDate = addDays(end, Math.min(3, r + 1));
           await prisma.reuseRecord.create({
             data: {
               outputId: output.id,
               destination: destinations[r % destinations.length],
-              quantity: round(quantity * 0.2, 0),
-              date: addDays(start, 30 + r),
+              quantity: round(quantity * 0.25, 0),
+              date: reuseDate.getTime() > today.getTime() ? today : reuseDate,
               note: "Applied to campus grounds",
             },
           });
@@ -913,29 +1013,32 @@ export async function seedDemoCampus() {
 
   await prisma.alert.createMany({ data: alertRows.map((a) => ({ ...a, status: a.status ?? "UNREAD" })) });
 
-  // ---- Station current weight from today's waste ------------------------
-  const todayFoodWaste = await prisma.wasteRecord.aggregate({
-    where: { date: today, category: "FOOD" },
+  // ---- Station current weight from today's waste across all locations ----
+  const stationTodayAgg = await prisma.wasteRecord.groupBy({
+    by: ["location", "category"],
+    where: { date: today },
     _sum: { weightKg: true },
   });
-  const todayRecyclable = await prisma.wasteRecord.aggregate({
-    where: { date: today, category: "RECYCLABLE" },
-    _sum: { weightKg: true },
-  });
-  const todayReject = await prisma.wasteRecord.aggregate({
-    where: { date: today, category: "REJECT" },
-    _sum: { weightKg: true },
-  });
-  await prisma.station.updateMany({
-    where: { location: "Main Mess" },
-    data: {
-      currentWeightKg: round(todayFoodWaste._sum.weightKg ?? 0, 1),
-      organicKg: round(todayFoodWaste._sum.weightKg ?? 0, 1),
-      recyclableKg: round(todayRecyclable._sum.weightKg ?? 0, 1),
-      rejectKg: round(todayReject._sum.weightKg ?? 0, 1),
-      lastCollectionAt: addDays(today, -1),
-    },
-  });
+  for (const loc of ["Pushpa Devi Dining", "Main Dining"]) {
+    const sumCat = (cat: string) =>
+      round(
+        stationTodayAgg.find((r) => r.location === loc && r.category === cat)?._sum.weightKg ?? 0,
+        1,
+      );
+    const organicKg = sumCat("FOOD");
+    const recyclableKg = sumCat("RECYCLABLE");
+    const rejectKg = sumCat("REJECT");
+    await prisma.station.updateMany({
+      where: { location: loc },
+      data: {
+        currentWeightKg: round(organicKg + recyclableKg + rejectKg, 1),
+        organicKg,
+        recyclableKg,
+        rejectKg,
+        lastCollectionAt: addDays(today, -1),
+      },
+    });
+  }
 
   // ---- Update rolling dish/inventory stats ------------------------------
   for (const dish of dishes) {

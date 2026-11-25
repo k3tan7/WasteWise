@@ -67,7 +67,7 @@ export default async function WastePage({
   const plateWasteKg = todayMeals.reduce((a, m) => a + (m.plateWasteKg ?? 0), 0);
   const unservedKg = todayMeals.reduce((a, m) => a + (m.unservedKg ?? 0), 0);
   const avgPerPlateG = mealsServed > 0 ? (plateWasteKg / mealsServed) * 1000 : 0;
-  const wastePct = mealsServed > 0 ? (plateWasteKg / (mealsServed * 0.15)) * 100 : 0; // vs a 150 g nominal plate
+  const wastePct = mealsServed > 0 ? (plateWasteKg / (mealsServed * 0.35)) * 100 : 0; // vs a 350 g average full-meal plate
 
   const qs = new URLSearchParams({ from: toISODate(from), to: dateISO, category, meal, location }).toString();
 
@@ -140,7 +140,7 @@ export default async function WastePage({
                     </Select>
                   </Field>
                   <Field label="Location">
-                    <Select name="location" defaultValue="Main Mess">
+                    <Select name="location" defaultValue="Pushpa Devi Dining">
                       {LOCATIONS.map((l) => (
                         <option key={l} value={l}>
                           {l}
@@ -228,7 +228,7 @@ export default async function WastePage({
             </div>
             <div className="mt-3 rounded-xl bg-ink-50 p-3 text-xs text-ink-600">
               Average waste per plate ≈ <strong>{avgPerPlateG.toFixed(1)} g</strong>. Plate waste is 
-              <strong> {wastePct.toFixed(1)}%</strong> of a nominal 150 g serving. Each consumed meal is assumed to return one
+              <strong> {wastePct.toFixed(1)}%</strong> of a 350 g average multi-dish meal serving. Each consumed meal is assumed to return one
               plate.
             </div>
           </CardBody>

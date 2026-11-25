@@ -15,6 +15,7 @@ import { buildPurchasePlan } from "@/lib/services/plan";
 import { buildInsights, type Insight } from "@/lib/insights";
 import { Badge, Card, CardBody, CardHeader, CardTitle, LinkButton, PageHeader, Stat, Table, Td, Th, Tr } from "@/components/ui";
 import { TrendChart } from "@/components/charts";
+import { CampusExecutiveSummary } from "@/components/executive-summary";
 import { cn, fmtDate, kg, num, pct, startOfDay, toISODate } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -32,24 +33,46 @@ export default async function DashboardPage() {
   await requireUser();
   const today = startOfDay(new Date());
 
-  const [settings, attendance, meals, breakdownToday, series30, accuracy14, dishStats, openAnomaly, stationAgg] =
-    await Promise.all([
-      getSettings(),
-      getAttendanceSummary(today),
-      prisma.meal.findMany({ where: { date: today }, orderBy: { mealType: "asc" } }),
-      getWasteBreakdown({ from: today, to: today }),
-      getDailyWasteSeries(30, today),
-      getDemandAccuracy(14, today),
-      getDishWasteStats(30, today),
-      // The worst open anomaly today, not an arbitrary one, so the banner points
-      // at the most significant thing on the board.
-      prisma.wasteAnomaly.findFirst({
-        where: { status: { in: ["OPEN", "INVESTIGATING"] } },
-        orderBy: [{ date: "desc" }, { variancePct: "desc" }],
-      }),
-      // station totals today
-      prisma.wasteRecord.groupBy({ by: ["category"], where: { date: today }, _sum: { weightKg: true } }),
-    ]);
+  const [
+    settings,
+    attendance,
+    meals,
+    breakdownToday,
+    series30,
+    accuracy14,
+    dishStats,
+    openAnomaly,
+    stationAgg,
+    stations,
+    messWasteToday,
+    activeModels,
+  ] = await Promise.all([
+    getSettings(),
+    getAttendanceSummary(today),
+    prisma.meal.findMany({ where: { date: today }, orderBy: { mealType: "asc" } }),
+    getWasteBreakdown({ from: today, to: today }),
+    getDailyWasteSeries(30, today),
+    getDemandAccuracy(14, today),
+    getDishWasteStats(30, today),
+    // The worst open anomaly today, not an arbitrary one, so the banner points
+    // at the most significant thing on the board.
+    prisma.wasteAnomaly.findFirst({
+      where: { status: { in: ["OPEN", "INVESTIGATING"] } },
+      orderBy: [{ date: "desc" }, { variancePct: "desc" }],
+    }),
+    // station totals today
+    prisma.wasteRecord.groupBy({ by: ["category"], where: { date: today }, _sum: { weightKg: true } }),
+    prisma.station.findMany({
+      select: { id: true, name: true, location: true, status: true, capacityKg: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.wasteRecord.groupBy({ by: ["location"], where: { date: today }, _sum: { weightKg: true } }),
+    prisma.mlModel.findMany({
+      where: { isActive: true },
+      select: { kind: true, algorithm: true, version: true },
+      orderBy: { kind: "asc" },
+    }),
+  ]);
 
   const [{ plan }, wastePredToday, recentAlerts, predictedPresent] = await Promise.all([
     buildPurchasePlan(today, 4),
@@ -67,7 +90,6 @@ export default async function DashboardPage() {
     .slice(0, 5);
 
   // ---- KPI maths ---------------------------------------------------------
-  const plannedMeals = meals.length;
   const expectedConsumption = meals.reduce((a, m) => a + (m.predictedConsumption ?? 0), 0);
   const recommendedPrep = meals.reduce((a, m) => a + (m.recommendedPrep ?? 0), 0);
   const mealsPrepared = meals.reduce((a, m) => a + (m.actualPrep ?? 0), 0);
@@ -91,7 +113,7 @@ export default async function DashboardPage() {
   );
 
   const wasteTrend = series30.slice(-14).map((d) => ({
-    date: d.date.slice(5),
+    date: d.date,
     Food: d.food,
     Recyclable: d.recyclable,
     Reject: d.reject,
@@ -101,7 +123,7 @@ export default async function DashboardPage() {
   const demandByDay = new Map<string, { date: string; Predicted: number; Actual: number }>();
   for (const r of accuracy14.rows) {
     const key = r.date;
-    const e = demandByDay.get(key) ?? { date: key.slice(5), Predicted: 0, Actual: 0 };
+    const e = demandByDay.get(key) ?? { date: key, Predicted: 0, Actual: 0 };
     e.Predicted += r.predicted;
     e.Actual += r.actual;
     demandByDay.set(key, e);
@@ -109,7 +131,10 @@ export default async function DashboardPage() {
   const demandChart = Array.from(demandByDay.values());
 
   // ---- Insights ----------------------------------------------------------
-  const recent7 = series30.slice(-7).reduce((a, d) => a + d.total, 0);
+  const rec7Series = series30.slice(-7);
+  const recent7 = rec7Series.reduce((a, d) => a + d.total, 0);
+  const recent7Reject = rec7Series.reduce((a, d) => a + d.reject, 0);
+  const diversion7Pct = recent7 > 0 ? Math.round(((recent7 - recent7Reject) / recent7) * 100) : 97;
   const prior7 = series30.slice(-14, -7).reduce((a, d) => a + d.total, 0);
   const insights = buildInsights({
     meals: meals.map((m) => ({
@@ -143,6 +168,36 @@ export default async function DashboardPage() {
   const topDishes = dishStats.filter((d) => d.occurrences >= 5).slice(0, 4);
   const purchaseAttention = plan.rows.filter((r) => r.recommendedQty > 0).slice(0, 5);
 
+  const messMap = new Map(messWasteToday.map((m) => [m.location, Math.round((m._sum.weightKg ?? 0) * 10) / 10]));
+  const pushpaKg = messMap.get("Pushpa Devi Dining") ?? 0;
+  const mainKg = messMap.get("Main Dining") ?? 0;
+  const messSum = pushpaKg + mainKg;
+  const pushpaSharePct = messSum > 0 ? Math.round((pushpaKg / messSum) * 100) : 75;
+  const messBreakdown = [
+    {
+      location: "Pushpa Devi Dining",
+      weightKg: pushpaKg,
+      pct: pushpaSharePct,
+      capacityKg: stations.find((s) => s.location === "Pushpa Devi Dining")?.capacityKg ?? 180,
+      ratioLabel: "Primary Mess · 3× Volume",
+    },
+    {
+      location: "Main Dining",
+      weightKg: mainKg,
+      pct: messSum > 0 ? 100 - pushpaSharePct : 25,
+      capacityKg: stations.find((s) => s.location === "Main Dining")?.capacityKg ?? 60,
+      ratioLabel: "Secondary Mess · 1× Volume",
+    },
+  ];
+  const demandModelLabel =
+    activeModels.find((m) => m.kind === "DEMAND")
+      ? `${activeModels.find((m) => m.kind === "DEMAND")!.algorithm.toLowerCase()}-v${activeModels.find((m) => m.kind === "DEMAND")!.version}`
+      : "weighted-history-v1";
+  const wasteModelLabel =
+    activeModels.find((m) => m.kind === "WASTE")
+      ? `${activeModels.find((m) => m.kind === "WASTE")!.algorithm.toLowerCase()}-v${activeModels.find((m) => m.kind === "WASTE")!.version}`
+      : "waste-baseline-v1";
+
   return (
     <div>
       <PageHeader
@@ -156,6 +211,29 @@ export default async function DashboardPage() {
             <LinkButton href="/waste">Record waste</LinkButton>
           </>
         }
+      />
+
+      {/* Easy-to-understand Campus Summary (Top Highlight) */}
+      <CampusExecutiveSummary
+        campusName={settings.campus_name || "Rishihood University"}
+        dateStr={fmtDate(today, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}
+        studentsPresent={attendance.present}
+        enrolledStudents={attendance.enrolled}
+        totalMealsCooked={mealsPrepared}
+        totalMealsEaten={foodConsumed}
+        foodWasteKg={foodWaste}
+        totalWasteKg={totalWaste}
+        wasteReductionPct={Math.max(0, Math.round(reduction7.reductionPct))}
+        diversionPct={diversion7Pct}
+        meals={meals.map((m) => ({
+          mealType: m.mealType,
+          actualPrep: m.actualPrep,
+          actualConsumption: m.actualConsumption,
+          totalWasteKg: m.totalWasteKg,
+        }))}
+        stations={stations}
+        messBreakdown={messBreakdown}
+        className="mb-8"
       />
 
       {/* Active anomaly banner */}
@@ -185,23 +263,22 @@ export default async function DashboardPage() {
         </Card>
       )}
 
-      {/* Today's KPIs */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-        <Stat label="Students present" value={num(attendance.present)} hint={`of ${num(attendance.enrolled)} enrolled`} />
-        <Stat label="Expected consumption" value={num(expectedConsumption)} hint="all meals" />
-        <Stat label="Recommended prep" value={num(recommendedPrep)} hint="with buffer" tone="brand" />
-        <Stat label="Meals prepared" value={num(mealsPrepared)} hint={`${plannedMeals} meals planned`} />
-        <Stat label="Food consumed" value={num(foodConsumed)} hint="servings" />
-        <Stat label="Total waste" value={num(totalWaste, 1)} unit="kg" hint="all categories" />
-        <Stat label="Food waste" value={num(foodWaste, 1)} unit="kg" tone={wasteVariance > 25 ? "danger" : "neutral"} />
-        <Stat label="Recyclable waste" value={num(recyclable, 1)} unit="kg" />
-        <Stat label="Reject waste" value={num(reject, 1)} unit="kg" />
-        <Stat label="Predicted food waste" value={num(predictedWaste, 1)} unit="kg" />
+      {/* Today's Operational & Waste KPIs */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <Stat label="Expected consumption" value={num(expectedConsumption)} hint="4-meal demand forecast" />
+        <Stat label="Recommended prep" value={num(recommendedPrep)} hint="With safety buffer" tone="brand" />
+        <Stat label="Predicted food waste" value={num(predictedWaste, 1)} unit="kg" hint="Model expectation" />
         <Stat
           label="Waste variance"
           value={pct(wasteVariance)}
           tone={wasteVariance > 25 ? "danger" : wasteVariance > 0 ? "warning" : "brand"}
           hint="actual vs predicted"
+        />
+        <Stat
+          label="Recyclable & reject"
+          value={num(recyclable + reject, 1)}
+          unit="kg"
+          hint={`${num(recyclable, 1)} recycle · ${num(reject, 1)} reject`}
         />
         <Stat
           label="Waste reduction (7d)"
@@ -282,7 +359,7 @@ export default async function DashboardPage() {
                 ))}
               </div>
               <p className="mt-3 text-[11px] text-ink-500">
-                Today&apos;s collection at Main Mess. Future sensor hardware can push readings to this station via the API.
+                Today&apos;s collection across Pushpa Devi Dining (3×) &amp; Main Dining. Sensor hardware can push readings directly via the API.
               </p>
             </CardBody>
           </Card>
@@ -370,6 +447,7 @@ export default async function DashboardPage() {
             <TrendChart
               data={demandChart}
               xKey="date"
+              unit=" diners"
               series={[
                 { key: "Predicted", label: "Predicted", color: "#6366f1" },
                 { key: "Actual", label: "Actual", color: "#16a34a" },
@@ -441,7 +519,7 @@ export default async function DashboardPage() {
                 <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-ink-100">
                   <div
                     className={cn("h-full rounded-full", d.exceedanceRate > 0.5 ? "bg-red-500" : d.exceedanceRate > 0.3 ? "bg-amber-500" : "bg-brand-500")}
-                    style={{ width: `${Math.min(100, (d.avgWastePct / 20) * 100)}%` }}
+                    style={{ width: `${Math.min(100, (d.avgWastePct / 8) * 100)}%` }}
                   />
                 </div>
               </div>
@@ -454,7 +532,7 @@ export default async function DashboardPage() {
       </div>
 
       <p className="mt-6 text-[11px] text-ink-400">
-        Data as of {toISODate(today)} · Forecast model: weighted-history-v1 · Waste model: waste-baseline-v1. Predictions are
+        Data as of {toISODate(today)} · Forecast model: {demandModelLabel} · Waste model: {wasteModelLabel}. Predictions are
         statistical estimates, not guarantees.
       </p>
     </div>

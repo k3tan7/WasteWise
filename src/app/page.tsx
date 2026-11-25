@@ -3,6 +3,8 @@ import {
   ArrowRight, BarChart3, Brain, CheckCircle2, ChefHat, Cpu, Leaf,
   LineChart, Package, Recycle, Scale, ShieldCheck, TrendingDown, Users,
 } from "lucide-react";
+import { BrandLink } from "@/components/brand-link";
+import { LogoHero, LogoLockup } from "@/components/logo";
 
 const LOOP = [
   { icon: Users, label: "Attendance", desc: "Who is on campus today" },
@@ -54,12 +56,9 @@ export default function LandingPage() {
       {/* Nav */}
       <header className="sticky top-0 z-40 border-b border-ink-100 bg-white/85 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600">
-              <Leaf className="h-4 w-4 text-white" />
-            </div>
-            <span className="text-lg font-semibold tracking-tight">WasteWise</span>
-          </div>
+          <BrandLink className="inline-flex items-center">
+            <LogoLockup variant="adaptive" className="h-9 w-auto text-ink-900" />
+          </BrandLink>
           <nav className="hidden items-center gap-6 text-sm text-ink-500 md:flex">
             <a href="#how" className="hover:text-ink-900">How it works</a>
             <a href="#features" className="hover:text-ink-900">Platform</a>
@@ -95,6 +94,11 @@ export default function LandingPage() {
             <a href="#how" className="inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-semibold text-ink-700 ring-1 ring-ink-200 transition hover:bg-ink-50">
               See how it works
             </a>
+          </div>
+
+          {/* Official Animated Brand Showcase */}
+          <div className="mx-auto mt-12 max-w-xl text-left">
+            <LogoHero tagline="AI Demand Forecasting · Real-time Station Telemetry · Zero Campus Waste" />
           </div>
 
           {/* Loop */}
@@ -273,13 +277,10 @@ export default function LandingPage() {
       {/* Footer */}
       <footer className="border-t border-ink-100 py-10">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-5 text-xs text-ink-400 sm:flex-row">
-          <div className="flex items-center gap-2">
-            <div className="flex h-6 w-6 items-center justify-center rounded-md bg-brand-600">
-              <Leaf className="h-3.5 w-3.5 text-white" />
-            </div>
-            <span className="font-semibold text-ink-600">WasteWise</span>
-            <span>— predictive campus food & waste management</span>
-          </div>
+          <BrandLink className="flex items-center gap-2">
+            <LogoLockup variant="adaptive" className="h-7 w-auto text-ink-900" />
+            <span className="text-ink-400">— predictive campus food &amp; waste management</span>
+          </BrandLink>
           <p>Demo dataset: Rishihood University — 2,500 residential students, 200 staff, full mess menu rotation. Predictions carry ranges, not guarantees.</p>
         </div>
       </footer>

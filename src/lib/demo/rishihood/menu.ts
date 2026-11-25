@@ -5,8 +5,9 @@ import type { RecipeSeed } from "./recipes";
 // ---------------------------------------------------------------------------
 // RISHIHOOD UNIVERSITY — CAMPUS COMPOSITION
 // ---------------------------------------------------------------------------
-// Residential campus: ~2,500 students in hostels, no day scholars, plus ~200
-// staff who eat breakfast and lunch in the mess.
+// Unified residential campus (~2,500 students, no separate hostels) served by
+// Pushpa Devi Dining (75%) and Main Dining (25%), plus ~200 staff who eat
+// breakfast and lunch in the mess.
 export const RISHIHOOD = {
   name: "Rishihood University",
   /** students on roll (all residential) */
@@ -14,7 +15,7 @@ export const RISHIHOOD = {
   staff: 200,
   /** non-teaching + teaching staff eat these meals */
   staffMeals: ["BREAKFAST", "LUNCH"] as const,
-  hostels: ["Vedanta Boys Hostel", "Yamuna Girls Hostel", "Saraswati Hostel"],
+  diningHalls: ["Pushpa Devi Dining", "Main Dining"],
   departments: ["SDS", "SOM", "SOL", "SAHE", "SES"],
 };
 

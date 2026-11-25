@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { Bell, Leaf, LogOut, Menu as MenuIcon, X } from "lucide-react";
+import { Bell, LogOut, Menu as MenuIcon, X } from "lucide-react";
 import { logoutAction } from "@/actions/auth";
+import { BrandLink } from "@/components/brand-link";
 import { Icon } from "@/components/icon";
+import { LogoLockup } from "@/components/logo";
 import { Badge } from "@/components/ui";
 import { ROLE_LABELS, type Role } from "@/lib/constants";
 import { cn } from "@/lib/utils";
@@ -33,10 +35,9 @@ export function AppShell({
   const sidebar = (
     <div className="flex h-full flex-col">
       <div className="flex h-14 items-center gap-2 px-5">
-        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-600">
-          <Leaf className="h-4 w-4 text-white" />
-        </span>
-        <span className="text-sm font-semibold tracking-tight text-ink-900">WasteWise</span>
+        <BrandLink className="inline-flex items-center">
+          <LogoLockup variant="adaptive" className="h-8 w-auto text-ink-900" />
+        </BrandLink>
       </div>
       <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-4">
         {nav.map((item) => (
@@ -113,9 +114,9 @@ export function AppShell({
           </button>
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs text-ink-500">
-              <span className="font-medium text-ink-700">{campus}</span>
+              <span className="font-semibold text-ink-800">{campus}</span>
               <span className="mx-2 hidden text-ink-300 sm:inline">·</span>
-              <span className="hidden sm:inline">Demo campus dataset</span>
+              <span className="hidden sm:inline">Pushpa Devi Dining &amp; Main Dining</span>
             </p>
           </div>
           <Badge variant="brand" className="hidden sm:inline-flex">

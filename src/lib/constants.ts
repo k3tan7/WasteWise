@@ -104,7 +104,7 @@ export const TREATMENT_DESTINATIONS = [
   "DISPOSAL",
 ] as const;
 
-export const LOCATIONS = ["Main Mess", "Hostel Mess A", "Hostel Mess B", "Food Court", "Kitchen"];
+export const LOCATIONS = ["Pushpa Devi Dining", "Main Dining"];
 
 // Conversion assumptions are explicitly configurable via CampusSetting; these
 // are only the default seeds. The UI must not present them as guaranteed.
@@ -115,7 +115,7 @@ export const DEFAULT_SETTINGS = {
   day_scholars: { value: "0", label: "Day scholars", type: "NUMBER", category: "general" },
   currency: { value: "INR", label: "Currency", type: "TEXT", category: "general" },
   baseline_waste_kg_per_day: {
-    value: "720",
+    value: "135",
     label: "Pre-platform baseline food waste (kg/day)",
     type: "NUMBER",
     category: "sustainability",
@@ -133,9 +133,9 @@ export const DEFAULT_SETTINGS = {
   prep_buffer_pct: { value: "2", label: "Default preparation buffer (%)", type: "NUMBER", category: "operations" },
   anomaly_threshold_pct: { value: "25", label: "Waste anomaly threshold (% above expected)", type: "NUMBER", category: "operations" },
   lunch_participation_baseline: { value: "91", label: "Historical lunch participation (%)", type: "NUMBER", category: "operations" },
-  dinner_participation_baseline: { value: "78", label: "Historical dinner participation (%)", type: "NUMBER", category: "operations" },
-  breakfast_participation_baseline: { value: "52", label: "Historical breakfast participation (%)", type: "NUMBER", category: "operations" },
-  snacks_participation_baseline: { value: "45", label: "Historical snacks participation (%)", type: "NUMBER", category: "operations" },
+  dinner_participation_baseline: { value: "83", label: "Historical dinner participation (%)", type: "NUMBER", category: "operations" },
+  breakfast_participation_baseline: { value: "60", label: "Historical breakfast participation (%)", type: "NUMBER", category: "operations" },
+  snacks_participation_baseline: { value: "47", label: "Historical snacks participation (%)", type: "NUMBER", category: "operations" },
   demo_mode: { value: "true", label: "Demo campus dataset enabled", type: "BOOLEAN", category: "general" },
 } as const;
 
@@ -148,22 +148,23 @@ export const NAV_ITEMS: {
   icon: string;
   roles: Role[];
 }[] = [
-  { href: "/dashboard", label: "Dashboard", icon: "LayoutDashboard", roles: ["ADMIN", "MESS_MANAGER", "WASTE_MANAGER"] },
-  { href: "/students", label: "Students & Attendance", icon: "Users", roles: ["ADMIN", "MESS_MANAGER"] },
-  { href: "/menu", label: "Menu", icon: "ChefHat", roles: ["ADMIN", "MESS_MANAGER"] },
-  { href: "/menu/analytics", label: "Menu Analytics", icon: "BarChart3", roles: ["ADMIN", "MESS_MANAGER"] },
-  { href: "/meals", label: "Meals", icon: "UtensilsCrossed", roles: ["ADMIN", "MESS_MANAGER"] },
-  { href: "/predictions", label: "Demand Prediction", icon: "TrendingUp", roles: ["ADMIN", "MESS_MANAGER"] },
-  { href: "/models", label: "Model Performance", icon: "Brain", roles: ["ADMIN", "MESS_MANAGER"] },
-  { href: "/inventory", label: "Inventory", icon: "Package", roles: ["ADMIN", "MESS_MANAGER"] },
-  { href: "/purchases", label: "Purchases", icon: "ShoppingCart", roles: ["ADMIN", "MESS_MANAGER"] },
-  { href: "/waste", label: "Waste Management", icon: "Trash2", roles: ["ADMIN", "MESS_MANAGER", "WASTE_MANAGER"] },
-  { href: "/waste/analytics", label: "Waste Analytics", icon: "BarChart3", roles: ["ADMIN", "MESS_MANAGER", "WASTE_MANAGER"] },
-  { href: "/treatment", label: "Treatment & Outputs", icon: "Recycle", roles: ["ADMIN", "WASTE_MANAGER"] },
-  { href: "/station", label: "WasteWise Station", icon: "Cpu", roles: ["ADMIN", "WASTE_MANAGER", "MESS_MANAGER"] },
-  { href: "/reports", label: "Reports", icon: "FileText", roles: ["ADMIN", "MESS_MANAGER", "WASTE_MANAGER"] },
-  { href: "/settings", label: "Settings", icon: "Settings", roles: ["ADMIN"] },
-];
+    { href: "/dashboard", label: "Dashboard", icon: "LayoutDashboard", roles: ["ADMIN", "MESS_MANAGER", "WASTE_MANAGER"] },
+    { href: "/admin", label: "Rishihood Admin", icon: "Building2", roles: ["ADMIN"] },
+    { href: "/students", label: "Students & Attendance", icon: "Users", roles: ["ADMIN", "MESS_MANAGER"] },
+    { href: "/menu", label: "Menu", icon: "ChefHat", roles: ["ADMIN", "MESS_MANAGER"] },
+    { href: "/menu/analytics", label: "Menu Analytics", icon: "BarChart3", roles: ["ADMIN", "MESS_MANAGER"] },
+    { href: "/meals", label: "Meals", icon: "UtensilsCrossed", roles: ["ADMIN", "MESS_MANAGER"] },
+    { href: "/predictions", label: "Demand Prediction", icon: "TrendingUp", roles: ["ADMIN", "MESS_MANAGER"] },
+    { href: "/models", label: "Model Performance", icon: "Brain", roles: ["ADMIN", "MESS_MANAGER"] },
+    { href: "/inventory", label: "Inventory", icon: "Package", roles: ["ADMIN", "MESS_MANAGER"] },
+    { href: "/purchases", label: "Purchases", icon: "ShoppingCart", roles: ["ADMIN", "MESS_MANAGER"] },
+    { href: "/waste", label: "Waste Management", icon: "Trash2", roles: ["ADMIN", "MESS_MANAGER", "WASTE_MANAGER"] },
+    { href: "/waste/analytics", label: "Waste Analytics", icon: "BarChart3", roles: ["ADMIN", "MESS_MANAGER", "WASTE_MANAGER"] },
+    { href: "/treatment", label: "Treatment & Outputs", icon: "Recycle", roles: ["ADMIN", "WASTE_MANAGER"] },
+    { href: "/station", label: "WasteWise Station", icon: "Cpu", roles: ["ADMIN", "WASTE_MANAGER", "MESS_MANAGER"] },
+    { href: "/reports", label: "Reports", icon: "FileText", roles: ["ADMIN", "MESS_MANAGER", "WASTE_MANAGER"] },
+    { href: "/settings", label: "Settings", icon: "Settings", roles: ["ADMIN"] },
+  ];
 
 export const MEAL_TYPE_LABELS: Record<string, string> = {
   BREAKFAST: "Breakfast",

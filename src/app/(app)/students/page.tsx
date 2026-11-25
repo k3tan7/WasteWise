@@ -56,14 +56,17 @@ function StudentFormFields({ student }: { student?: Record<string, unknown> }) {
       <Field label="Year">
         <Input name="year" type="number" min={1} max={6} defaultValue={(student?.year as number) ?? 1} />
       </Field>
-      <Field label="Residence">
+      <Field label="Dining Category">
         <Select name="residence" defaultValue={(student?.residence as string) ?? "HOSTEL"}>
-          <option value="HOSTEL">Hostel</option>
-          <option value="DAY_SCHOLAR">Day Scholar</option>
+          <option value="HOSTEL">Campus Resident</option>
+          <option value="DAY_SCHOLAR">Day Scholar / Staff</option>
         </Select>
       </Field>
-      <Field label="Hostel (optional)">
-        <Input name="hostel" defaultValue={(student?.hostel as string) ?? ""} placeholder="Ganga" />
+      <Field label="Assigned Dining Hall">
+        <Select name="hostel" defaultValue={(student?.hostel as string) ?? "Pushpa Devi Dining"}>
+          <option value="Pushpa Devi Dining">Pushpa Devi Dining (Primary · 3×)</option>
+          <option value="Main Dining">Main Dining</option>
+        </Select>
       </Field>
       <Field label="Email (optional)" className="col-span-2">
         <Input name="email" type="email" defaultValue={(student?.email as string) ?? ""} />
@@ -115,7 +118,7 @@ export default async function StudentsPage({
     return `/students?${p.toString()}`;
   };
 
-  const importTemplate = "studentId,name,department,year,residence,hostel,email";
+  const importTemplate = "studentId,name,department,year,residence,diningHall,email";
 
   return (
     <div>
@@ -183,7 +186,7 @@ export default async function StudentsPage({
             <Stat label="Total students" value={num(summary.enrolled)} />
             <Stat label="Present" value={num(summary.present)} tone="brand" />
             <Stat label="Absent" value={num(summary.absent)} />
-            <Stat label="Hostel" value={num(summary.hostel)} />
+            <Stat label="Residential" value={num(summary.hostel)} />
             <Stat label="Day scholars" value={num(summary.dayScholar)} />
             <Stat
               label="Expected lunch"
@@ -251,9 +254,9 @@ export default async function StudentsPage({
                 </option>
               ))}
             </Select>
-            <Select name="res" defaultValue={residence} className="h-8 w-32 text-xs">
-              <option value="">All</option>
-              <option value="HOSTEL">Hostel</option>
+            <Select name="res" defaultValue={residence} className="h-8 w-36 text-xs">
+              <option value="">All diners</option>
+              <option value="HOSTEL">Campus Resident</option>
               <option value="DAY_SCHOLAR">Day scholar</option>
             </Select>
             <button className={buttonClass("secondary", "sm")} type="submit">
@@ -297,7 +300,7 @@ export default async function StudentsPage({
                         </Td>
                         <Td>
                           {s.residence === "HOSTEL" ? (
-                            <span>Hostel{s.hostel ? ` · ${s.hostel}` : ""}</span>
+                            <span>{s.hostel || "Campus Resident"}</span>
                           ) : (
                             <span>Day scholar</span>
                           )}

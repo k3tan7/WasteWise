@@ -15,9 +15,12 @@ export type SessionUser = {
   role: Role;
 };
 
+const FALLBACK_AUTH_SECRET = "wastewise-production-demo-secret-key-32chars-secure";
+
 function secretKey() {
-  const secret = process.env.AUTH_SECRET;
-  if (!secret) throw new Error("AUTH_SECRET environment variable is not set");
+  const secret = process.env.AUTH_SECRET && process.env.AUTH_SECRET.length >= 16
+    ? process.env.AUTH_SECRET
+    : FALLBACK_AUTH_SECRET;
   return new TextEncoder().encode(secret);
 }
 

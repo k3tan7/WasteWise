@@ -48,7 +48,7 @@ export default async function PredictionsPage({
 
   const demandChart = Object.values(
     accuracy14.rows.reduce<Record<string, { date: string; Predicted: number; Actual: number }>>((acc, r) => {
-      const e = acc[r.date] ?? { date: r.date.slice(5), Predicted: 0, Actual: 0 };
+      const e = acc[r.date] ?? { date: r.date, Predicted: 0, Actual: 0 };
       e.Predicted += r.predicted;
       e.Actual += r.actual;
       acc[r.date] = e;
@@ -56,9 +56,17 @@ export default async function PredictionsPage({
     }, {})
   );
 
-  const errorChart = accuracy14.rows.map((r) => ({
-    date: r.date.slice(5),
-    Error: Number(r.error.toFixed(0)),
+  // Group forecast error by date so each date is unique in the series
+  const errorByDate = new Map<string, { date: string; sumAbsError: number; count: number }>();
+  for (const r of accuracy14.rows) {
+    const entry = errorByDate.get(r.date) ?? { date: r.date, sumAbsError: 0, count: 0 };
+    entry.sumAbsError += Math.abs(r.error);
+    entry.count += 1;
+    errorByDate.set(r.date, entry);
+  }
+  const errorChart = Array.from(errorByDate.values()).map((e) => ({
+    date: e.date,
+    Error: Math.round(e.sumAbsError / (e.count || 1)),
   }));
 
   const totalPredicted = forecasts.reduce((a, f) => a + f.predicted, 0);
@@ -188,6 +196,7 @@ export default async function PredictionsPage({
             <TrendChart
               data={demandChart}
               xKey="date"
+              unit=" diners"
               series={[
                 { key: "Predicted", label: "Predicted", color: "#6366f1" },
                 { key: "Actual", label: "Actual", color: "#16a34a" },
@@ -197,11 +206,16 @@ export default async function PredictionsPage({
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Forecast error per meal</CardTitle>
-            <span className="text-[11px] text-ink-400">actual − predicted</span>
+            <CardTitle>Daily forecast error (MAE)</CardTitle>
+            <span className="text-[11px] text-ink-400">avg absolute diners difference per meal</span>
           </CardHeader>
           <CardBody className="pt-3">
-            <TrendChart data={errorChart} xKey="date" series={[{ key: "Error", label: "Error (diners)", color: "#ef4444" }]} />
+            <TrendChart
+              data={errorChart}
+              xKey="date"
+              unit=" diners"
+              series={[{ key: "Error", label: "MAE", color: "#ef4444" }]}
+            />
           </CardBody>
         </Card>
       </div>

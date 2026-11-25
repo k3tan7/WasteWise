@@ -30,7 +30,7 @@ export default async function MenuAnalyticsPage({
     Kitchen: m.kitchenKg,
   }));
 
-  const trendChart = a.weeklyTrend.map((t) => ({ date: t.date.slice(5), Waste: t.plateKg }));
+  const trendChart = a.weeklyTrend.map((t) => ({ date: t.date, Waste: t.plateKg }));
   const demandChart = a.demandAccuracy.map((d) => ({ meal: MEAL_LABEL[d.mealType] ?? d.mealType, Predicted: d.predicted, Actual: d.actual }));
   const wasteChart = a.wasteAccuracy.map((d) => ({ meal: MEAL_LABEL[d.mealType] ?? d.mealType, Predicted: d.predicted, Actual: d.actual }));
 
@@ -142,7 +142,7 @@ export default async function MenuAnalyticsPage({
             <Badge variant="info">servings per meal</Badge>
           </CardHeader>
           <CardBody className="pt-3">
-            <BarsChart data={demandChart} xKey="meal" series={[{ key: "Predicted", color: "#64748b", label: "Predicted" }, { key: "Actual", color: "#16a34a", label: "Actual" }]} height={220} />
+            <BarsChart data={demandChart} xKey="meal" series={[{ key: "Predicted", color: "#64748b", label: "Predicted" }, { key: "Actual", color: "#16a34a", label: "Actual" }]} height={220} unit=" servings" />
             <Table className="mt-3">
               <thead>
                 <tr>

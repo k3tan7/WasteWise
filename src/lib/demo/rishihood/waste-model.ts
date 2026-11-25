@@ -18,53 +18,74 @@ import { WEEK_MENU } from "./menu";
 //            × attendanceFactor        // when fewer students turn up, more is left
 //            × (1 + noise)             // unexplained variation, seeded
 //
-// The constants below are global assumptions about campus catering, not
-// per-dish tuning. The resulting per-dish observations are what the ML
-// regression models train on, and the app recomputes dish baselines from the
-// stored history rather than reading any of this back.
+// Calibrated alongside multi-option category uptake so that a 2,500-student
+// residential campus (Rishihood University) averages ~80–100 kg total daily
+// wastage (~30–40g per student across all meals).
 
 /** Baseline plate-waste tendency by dish category — documented global assumptions. */
 const CATEGORY_FACTOR: Record<DishCategory, number> = {
-  SALAD: 1.55,
-  FRUIT: 1.35,
-  SIDE: 1.2,
-  RAITA: 1.1,
+  SALAD: 2.6,
+  FRUIT: 1.7,
+  SIDE: 1.35,
+  RAITA: 1.2,
   MAIN: 1.0,
   BREAKFAST: 1.05,
-  RICE: 0.85,
-  BREAD: 0.8,
+  RICE: 0.9,
+  BREAD: 0.72,
   SNACKS: 0.9,
-  DESSERT: 1.15,
-  CONDIMENT: 0.5,
-  BEVERAGE: 0.45,
+  DESSERT: 0.85,
+  CONDIMENT: 0.55,
+  BEVERAGE: 0.4,
 };
 
 /**
  * Base plate-waste rate before factors, in percent of the portion served.
- * Calibrated so a typical diner leaves roughly 40–50 g of food per meal, which
- * is the range reported for Indian institutional mess catering.
+ * Calibrated alongside multi-option category uptake so that daily campus
+ * food waste averages ~75–85 kg (plate ~52 kg + unserved ~15 kg + kitchen ~11 kg)
+ * and total waste including recyclables & rejects stays ~80–100 kg/day.
  */
-const BASE_WASTE_PCT = 4.6;
+const BASE_WASTE_PCT = 0.96;
 
 /**
- * Uptake: the share of diners who take a portion of a dish from the counter.
- * Not every student takes a salad or a dessert, and almost everyone takes rice
- * or chapati. Documented catering assumptions, not per-dish tuning.
+ * Pool uptake: share of diners in a meal who take at least one dish from this
+ * category. When multiple dishes exist in the same category on a single meal
+ * (e.g. 4 beverages at breakfast, or 3 mains at lunch), diners choose among
+ * them rather than eating full portions of all options simultaneously.
  */
 export const DISH_UPTAKE: Record<string, number> = {
-  RICE: 0.92,
-  BREAD: 0.88,
-  MAIN: 0.8,
-  SIDE: 0.7,
-  BREAKFAST: 0.75,
-  SNACKS: 0.7,
-  SALAD: 0.5,
-  RAITA: 0.55,
-  DESSERT: 0.72,
-  BEVERAGE: 0.55,
-  CONDIMENT: 0.65,
-  FRUIT: 0.7,
+  RICE: 0.82,
+  BREAD: 0.84,
+  MAIN: 0.82,
+  SIDE: 0.65,
+  BREAKFAST: 0.78,
+  SNACKS: 0.72,
+  SALAD: 0.44,
+  RAITA: 0.52,
+  DESSERT: 0.68,
+  BEVERAGE: 0.78,
+  CONDIMENT: 0.48,
+  FRUIT: 0.62,
 };
+
+/**
+ * Compute per-dish uptake accounting for how many options exist in the same
+ * category during a single meal. Keeps cooked volume physically realistic
+ * (~1.1–1.25 kg food+drink per student per day) instead of double-counting.
+ */
+export function effectiveDishUptake(category: string, countInCategory = 1): number {
+  const base = DISH_UPTAKE[category] ?? 0.7;
+  const n = Math.max(1, countInCategory);
+  if (n === 1) return base;
+
+  // Diners may sample a second curry/side/condiment, whereas beverages, cereals,
+  // rice, and salads are largely single-choice selections.
+  const multiBoost =
+    category === "MAIN" || category === "SIDE" || category === "CONDIMENT"
+      ? 1 + 0.32 * (n - 1)
+      : 1 + 0.14 * Math.min(3, n - 1);
+
+  return Math.min(base, (base * multiBoost) / n);
+}
 
 /** How many times a dish appears in the weekly menu — a proxy for familiarity. */
 function servingFrequency(dishName: string): number {
@@ -85,7 +106,7 @@ export type WasteContext = {
   portionSizeG: number;
   /** students actually present vs predicted for the meal */
   attendanceRatio: number;
-  /** 0..1 extra waste pressure for the day (holidays, cancelled events) */
+  /** extra waste pressure for the day (holidays, cancelled events) */
   dayFactor?: number;
   /** deterministic uniform RNG in [0,1) */
   rng: () => number;
@@ -101,12 +122,12 @@ export function expectedDishWastePct(ctx: WasteContext): number {
   const portionFactor = Math.pow(Math.max(0.5, ctx.portionSizeG / 150), 0.35);
   const freq = servingFrequency(ctx.dishName);
   // A dish served once a week is unfamiliar; one served daily is a staple.
-  const frequencyFactor = freq >= 4 ? 0.9 : freq >= 2 ? 1.0 : 1.12;
+  const frequencyFactor = freq >= 4 ? 0.92 : freq >= 2 ? 1.0 : 1.12;
   const weekday = ctx.date.getDay();
-  const dayFactor = (weekday === 0 || weekday === 6 ? 1.08 : 1.0) * (ctx.dayFactor ?? 1);
+  const dayFactor = (weekday === 0 || weekday === 6 ? 1.06 : 1.0) * (ctx.dayFactor ?? 1);
   // Fewer students than expected means whatever is cooked gets left over.
-  const attendanceFactor = 1 + Math.max(0, 1 - ctx.attendanceRatio) * 0.9;
-  const noise = 0.8 + ctx.rng() * 0.4;
+  const attendanceFactor = 1 + Math.max(0, 1 - ctx.attendanceRatio) * 0.85;
+  const noise = 0.85 + ctx.rng() * 0.3;
 
   return (
     BASE_WASTE_PCT *

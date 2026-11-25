@@ -1,9 +1,11 @@
 import {
   BarChart3,
   Brain,
+  Building2,
   ChefHat,
   Cpu,
   FileText,
+  GraduationCap,
   LayoutDashboard,
   Package,
   Recycle,
@@ -19,6 +21,8 @@ import {
 const MAP: Record<string, LucideIcon> = {
   LayoutDashboard,
   Brain,
+  Building2,
+  GraduationCap,
   Users,
   ChefHat,
   UtensilsCrossed,

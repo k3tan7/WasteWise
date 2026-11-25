@@ -20,6 +20,7 @@ import {
   Tr,
 } from "@/components/ui";
 import { Flash, Modal, SubmitButton } from "@/components/form-ui";
+import { LiveCampusSimulator } from "@/components/live-simulator";
 import { fmtDate, kg, num } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -64,6 +65,8 @@ export default async function StationPage({
 
       <Flash error={sp.error} ok={sp.ok} />
 
+      <LiveCampusSimulator stations={stations} className="mb-6" />
+
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="On-station now" value={num(totalToday, 1)} unit="kg" tone="brand" />
         <Stat label="Organic" value={num(organic, 1)} unit="kg" />
@@ -71,7 +74,7 @@ export default async function StationPage({
         <Stat label="Rejects" value={num(reject, 1)} unit="kg" />
       </div>
 
-      <div className="mt-6 grid gap-5 lg:grid-cols-3">
+      <div className="mt-6 grid gap-5 lg:grid-cols-2">
         {stations.map((s) => {
           const fill = s.capacityKg > 0 ? (s.currentWeightKg / s.capacityKg) * 100 : 0;
           return (

@@ -33,7 +33,7 @@ export async function createStudent(fd: FormData) {
   const email = str(fd, "email");
 
   if (!studentId || !name) fail(path, "Student ID and name are required.");
-  if (!["HOSTEL", "DAY_SCHOLAR"].includes(residence)) fail(path, "Residence must be Hostel or Day Scholar.");
+  if (!["HOSTEL", "DAY_SCHOLAR"].includes(residence)) fail(path, "Category must be Campus Resident or Day Scholar.");
   if (year < 1 || year > 6) fail(path, "Year must be between 1 and 6.");
 
   try {
@@ -182,13 +182,13 @@ export async function importStudentsCsv(fd: FormData) {
       rowErrors.push(`Row ${i + 2}: missing studentId or name`);
       continue;
     }
-    const residence = /hostel/i.test(r.residence ?? r.type ?? "") ? "HOSTEL" : "DAY_SCHOLAR";
+    const residence = /hostel|resident|campus/i.test(r.residence ?? r.type ?? "") ? "HOSTEL" : "DAY_SCHOLAR";
     const data = {
       name,
       department: (r.department ?? "General").trim() || "General",
       year: toNumber(r.year, 1),
       residence,
-      hostel: (r.hostel ?? "").trim() || null,
+      hostel: (r.diningHall ?? r.mess ?? r.hostel ?? "").trim() || null,
       email: (r.email ?? "").trim() || null,
     };
     const existing = await prisma.student.findUnique({ where: { studentId } });

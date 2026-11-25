@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Leaf, ShieldCheck, TrendingUp, Recycle } from "lucide-react";
+import { ShieldCheck, TrendingUp, Recycle } from "lucide-react";
 import { loginAction } from "@/actions/auth";
 import { getSession } from "@/lib/auth";
-import { Button, Field, Input } from "@/components/ui";
+import { BrandLink } from "@/components/brand-link";
+import { SubmitButton } from "@/components/form-ui";
+import { LogoLockup } from "@/components/logo";
+import { Field, Input } from "@/components/ui";
 
 export const metadata = { title: "Sign in" };
 
@@ -25,13 +28,10 @@ export default async function LoginPage({
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
       {/* Left: brand panel */}
-      <div className="relative hidden flex-col justify-between bg-ink-900 p-10 text-white lg:flex">
-        <Link href="/" className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500">
-            <Leaf className="h-4 w-4 text-white" />
-          </span>
-          <span className="text-sm font-semibold tracking-tight">WasteWise</span>
-        </Link>
+      <div className="relative hidden flex-col justify-between bg-[#0e1913] p-10 text-white lg:flex">
+        <BrandLink className="inline-flex items-center">
+          <LogoLockup variant="dark" className="h-11 w-auto" />
+        </BrandLink>
 
         <div>
           <h2 className="max-w-md text-3xl font-semibold leading-tight tracking-tight">
@@ -47,7 +47,7 @@ export default async function LoginPage({
               { icon: Recycle, label: "Treatment & reuse" },
             ].map((f) => (
               <div key={f.label} className="rounded-xl border border-white/10 bg-white/5 p-3">
-                <f.icon className="h-4 w-4 text-brand-400" />
+                <f.icon className="h-4 w-4 text-emerald-400" />
                 <p className="mt-2 text-[11px] leading-tight text-white/70">{f.label}</p>
               </div>
             ))}
@@ -61,9 +61,9 @@ export default async function LoginPage({
       <div className="flex items-center justify-center bg-ink-50 p-6">
         <div className="w-full max-w-sm">
           <div className="mb-6 lg:hidden">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600">
-              <Leaf className="h-5 w-5 text-white" />
-            </span>
+            <BrandLink className="inline-flex items-center">
+              <LogoLockup variant="light" className="h-9 w-auto text-ink-900" />
+            </BrandLink>
           </div>
           <h1 className="text-xl font-semibold tracking-tight text-ink-900">Sign in to WasteWise</h1>
           <p className="mt-1 text-sm text-ink-500">Use a demo account to explore the platform.</p>
@@ -82,9 +82,12 @@ export default async function LoginPage({
             <Field label="Password">
               <Input name="password" type="password" required placeholder="••••••••" defaultValue="admin123" />
             </Field>
-            <Button type="submit" className="w-full" size="lg">
+            <SubmitButton className="w-full" size="lg" pendingLabel="Signing in…">
               Sign in
-            </Button>
+            </SubmitButton>
+            <p className="text-center text-[11px] text-ink-400">
+              First sign-in can take a few seconds while the serverless database initializes.
+            </p>
           </form>
 
           <div className="mt-6 rounded-xl border border-ink-200 bg-white p-3">

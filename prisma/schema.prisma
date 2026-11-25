@@ -8,9 +8,8 @@ generator client {
 }
 
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
 }
 
 /// ---- Identity & access --------------------------------------------------
@@ -350,7 +349,7 @@ model WasteRecord {
   date      DateTime
   mealType  String?
   mealId    String?
-  location  String   @default("Main Mess")
+  location  String   @default("Pushpa Devi Dining")
   dishId    String?
   /// FOOD | RECYCLABLE | REJECT
   category  String

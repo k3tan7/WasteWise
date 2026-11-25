@@ -72,10 +72,18 @@ export default async function WasteAnalyticsPage({
     .slice(0, 8)
     .map((d) => ({ name: d.name, waste: d.totalLeftoverKg, baseline: Math.round(d.baselinePct * 10) / 10 }));
 
-  const pvWaste = wastePreds.map((p) => ({
-    date: p.date.slice(5),
-    Expected: Math.round(p.expected * 10) / 10,
-    Actual: Math.round(p.actual * 10) / 10,
+  // Aggregate predicted vs actual waste by date so each day is a unique single point
+  const dailyPVM = new Map<string, { date: string; Expected: number; Actual: number }>();
+  for (const p of wastePreds) {
+    const existing = dailyPVM.get(p.date) ?? { date: p.date, Expected: 0, Actual: 0 };
+    existing.Expected += p.expected;
+    existing.Actual += p.actual;
+    dailyPVM.set(p.date, existing);
+  }
+  const pvWaste = Array.from(dailyPVM.values()).map((d) => ({
+    date: d.date,
+    Expected: Math.round(d.Expected * 10) / 10,
+    Actual: Math.round(d.Actual * 10) / 10,
   }));
 
   const avgVariance = wastePreds.length ? mean(wastePreds.map((p) => p.variancePct)) : 0;
@@ -160,7 +168,7 @@ export default async function WasteAnalyticsPage({
           </CardHeader>
           <CardBody className="pt-3">
             <TrendChart
-              data={series.map((s) => ({ date: s.date.slice(5), Food: s.food, Recyclable: s.recyclable, Reject: s.reject }))}
+              data={series.map((s) => ({ date: s.date, Food: s.food, Recyclable: s.recyclable, Reject: s.reject }))}
               xKey="date"
               area
               unit=" kg"

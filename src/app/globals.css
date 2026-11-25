@@ -92,6 +92,68 @@ body {
   animation: ww-fade-up 0.18s ease-out;
 }
 
+/* WasteWise Brand Animations */
+@keyframes ww-sprout-sway {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  30% {
+    transform: rotate(-3.5deg);
+  }
+  70% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes ww-leaf-breathe {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes ww-lid-hover {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3.5px);
+  }
+}
+
+@keyframes ww-glow-pulse {
+  0%, 100% {
+    opacity: 0.6;
+    filter: drop-shadow(0 0 8px rgba(126, 168, 124, 0.4));
+  }
+  50% {
+    opacity: 0.95;
+    filter: drop-shadow(0 0 16px rgba(126, 168, 124, 0.75));
+  }
+}
+
+.animate-sprout-sway {
+  transform-origin: 75px 160px;
+  animation: ww-sprout-sway 4.5s ease-in-out infinite;
+}
+
+.animate-leaf-breathe {
+  transform-origin: 318px 200px;
+  animation: ww-leaf-breathe 3.2s ease-in-out infinite;
+}
+
+.animate-lid-hover:hover {
+  animation: ww-lid-hover 1.2s ease-in-out infinite;
+}
+
+.animate-glow-pulse {
+  animation: ww-glow-pulse 4s ease-in-out infinite;
+}
+
 .ww-grid-bg {
   background-image:
     linear-gradient(to right, rgba(20, 83, 45, 0.05) 1px, transparent 1px),

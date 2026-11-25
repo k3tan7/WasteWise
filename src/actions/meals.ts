@@ -180,7 +180,7 @@ export async function completeMeal(fd: FormData) {
         date: startOfDay(meal!.date),
         mealType: meal!.mealType,
         mealId: meal!.id,
-        location: "Main Mess",
+        location: "Pushpa Devi Dining",
         treatmentDestination: "COMPOST",
         ...r,
       })),
