@@ -3,60 +3,102 @@ import path from "node:path";
 import { PrismaClient } from "@prisma/client";
 
 /**
- * Locate the bundled SQLite database across local and serverless Next.js paths.
+ * Walk upward from a starting directory to locate `prisma/dev.db` across local
+ * builds, monorepos, and Vercel serverless bundles (`/var/task/prisma/dev.db`).
  */
 function findBundledDatabase(): string | null {
-  const candidates = [
+  const candidates = new Set<string>([
+    "/var/task/prisma/dev.db",
     path.join(process.cwd(), "prisma", "dev.db"),
     path.join(process.cwd(), ".next", "server", "prisma", "dev.db"),
     path.resolve("./prisma/dev.db"),
-    path.join(__dirname, "..", "..", "prisma", "dev.db"),
-    path.join(__dirname, "..", "prisma", "dev.db"),
-    path.join(__dirname, "prisma", "dev.db"),
-  ];
-  for (const c of candidates) {
+  ]);
+
+  for (const startDir of [process.cwd(), __dirname]) {
+    let dir = startDir;
+    for (let depth = 0; depth < 8; depth++) {
+      candidates.add(path.join(dir, "prisma", "dev.db"));
+      candidates.add(path.join(dir, ".next", "server", "prisma", "dev.db"));
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+
+  for (const candidate of candidates) {
     try {
-      if (existsSync(c) && statSync(c).size > 0) return c;
+      if (existsSync(candidate) && statSync(candidate).size > 0) {
+        return candidate;
+      }
     } catch {
-      // ignore candidate error
+      // ignore inaccessible candidate paths
     }
   }
   return null;
 }
 
 function isServerlessReadOnlyFs(): boolean {
-  return Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.NETLIFY);
+  return Boolean(
+    process.env.VERCEL ||
+      process.env.VERCEL_ENV ||
+      process.env.VERCEL_URL ||
+      process.env.AWS_LAMBDA_FUNCTION_NAME ||
+      process.env.NETLIFY,
+  );
 }
 
 /**
- * SQLite lives in a file, which serverless hosts (Vercel) do not provide:
- * the deployment filesystem is read-only and each function invocation only gets
- * a writable `/tmp`.
+ * Resolve a writable SQLite `file:` URL for both local development and
+ * read-only serverless runtimes (Vercel `/var/task` -> writable `/tmp/wastewise.db`).
  *
- * Fix: on serverless, copy the bundled demo database from the build into /tmp
- * once per instance and point Prisma at the writable copy.
+ * Also safely ignores leftover non-SQLite `DATABASE_URL` values (e.g. a prior
+ * `postgresql://` connection string in deployment env vars) while the schema
+ * uses `provider = "sqlite"`.
  */
 function resolveDatabaseUrl(): string {
-  const rawUrl = process.env.DATABASE_URL;
-  if (rawUrl && !rawUrl.startsWith("file:")) return rawUrl;
+  const rawUrl = process.env.DATABASE_URL?.trim();
+  const isCustomSqlitePath = Boolean(
+    rawUrl &&
+      rawUrl.startsWith("file:") &&
+      rawUrl !== "file:./dev.db" &&
+      rawUrl !== "file:./prisma/dev.db",
+  );
+
+  if (rawUrl && !rawUrl.startsWith("file:")) {
+    console.warn(
+      "[db] Ignoring non-SQLite DATABASE_URL because schema provider is sqlite; using bundled SQLite database.",
+    );
+  } else if (isCustomSqlitePath && rawUrl) {
+    // Respect explicit custom file paths such as /tmp/... or test DBs if accessible
+    const filePath = rawUrl.slice("file:".length);
+    if (!isServerlessReadOnlyFs() || filePath.startsWith("/tmp/")) {
+      return rawUrl;
+    }
+  }
 
   const bundled = findBundledDatabase();
-  const fallback = rawUrl || "file:./prisma/dev.db";
+  if (!bundled) {
+    console.error("[db] Could not locate bundled prisma/dev.db", {
+      cwd: process.cwd(),
+      dirname: __dirname,
+    });
+    return rawUrl && rawUrl.startsWith("file:") ? rawUrl : "file:./prisma/dev.db";
+  }
 
-  if (!bundled) return fallback;
-
-  // Local development and writable hosts use the file directly
+  // Local development and writable hosts use the repository database directly
   if (!isServerlessReadOnlyFs()) {
     return `file:${path.resolve(bundled)}`;
   }
 
-  // Serverless host (Vercel / AWS Lambda): copy to /tmp/wastewise.db
+  // Serverless host (Vercel / AWS Lambda): copy bundled DB to writable /tmp/wastewise.db
   const target = path.join("/tmp", "wastewise.db");
   try {
+    const bundledStat = statSync(bundled);
+    const targetStat = existsSync(target) ? statSync(target) : null;
     const needsCopy =
-      !existsSync(target) ||
-      statSync(target).size === 0 ||
-      statSync(target).size !== statSync(bundled).size;
+      !targetStat ||
+      targetStat.size < bundledStat.size ||
+      targetStat.mtimeMs < bundledStat.mtimeMs;
 
     if (needsCopy) {
       mkdirSync("/tmp", { recursive: true });
@@ -64,17 +106,14 @@ function resolveDatabaseUrl(): string {
     }
     return `file:${target}`;
   } catch (err) {
-    console.error("Warning: could not copy bundled database to /tmp:", err);
+    console.error("[db] Could not copy bundled database to /tmp:", err);
     return `file:${bundled}`;
   }
 }
 
 const databaseUrl = resolveDatabaseUrl();
-if (databaseUrl) {
-  process.env.DATABASE_URL = databaseUrl;
-}
+process.env.DATABASE_URL = databaseUrl;
 
-// Reuse a single Prisma client across hot-reloads in development
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
 };

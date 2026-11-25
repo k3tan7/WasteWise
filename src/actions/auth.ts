@@ -13,8 +13,13 @@ function signInErrorMessage(error: unknown): string {
   if (/AUTH_SECRET/i.test(message)) {
     return "This deployment has no AUTH_SECRET. Add a 32+ character AUTH_SECRET to the environment variables and redeploy.";
   }
-  if (/unable to open|no such table|does not exist|P100[013]|P2021|P2022|sqlite|database/i.test(message)) {
-    return "The demo database is not reachable from this deployment. Check DEPLOYMENT.md for the required environment variables.";
+  if (/unable to open|no such table|does not exist|P100[013]|P1012|P2021|P2022|sqlite|database/i.test(message)) {
+    const hint = /no such table/i.test(message)
+      ? "schema missing"
+      : /unable to open/i.test(message)
+        ? "SQLite file missing or unreadable"
+        : "datasource error";
+    return `The demo database is not reachable from this deployment (${hint}). Check DEPLOYMENT.md for setup details.`;
   }
   return "Sign-in failed because of a server error. Check the deployment logs for details.";
 }
