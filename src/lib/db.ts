@@ -61,7 +61,7 @@ function isServerlessReadOnlyFs(): boolean {
  */
 function resolveDatabaseUrl(): string {
   const demoOverride = process.env.WASTEWISE_SQLITE_DEMO === "true";
-  const rawUrl = demoOverride ? undefined : process.env.DATABASE_URL?.trim();
+  const rawUrl = demoOverride ? undefined : (process.env.WASTEWISE_DATABASE_URL || process.env.DATABASE_URL)?.trim();
   const isCustomSqlitePath = Boolean(
     rawUrl &&
       rawUrl.startsWith("file:") &&

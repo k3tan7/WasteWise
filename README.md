@@ -17,7 +17,7 @@ The application tracks campus-wide meal sessions, not independent per-hall sessi
 
 ## Persistent PostgreSQL on Vercel
 
-The bundled SQLite database is a disposable demo and cannot keep changes in sync across Vercel instances. Connect a managed PostgreSQL database (for example, Neon through the Vercel Marketplace) to the project. Confirm the database environment variable is named `DATABASE_URL` and remove or set `WASTEWISE_SQLITE_DEMO=false` for the target environment. Do not paste connection strings into source control.
+The bundled SQLite database is a disposable demo and cannot keep changes in sync across Vercel instances. Connect a managed PostgreSQL database (for example, Neon through the Vercel Marketplace) to the project. Use `DATABASE_URL` or a `WASTEWISE_DATABASE_URL` supplied by a prefixed integration and remove or set `WASTEWISE_SQLITE_DEMO=false` for the target environment. Do not paste connection strings into source control.
 
 Before deploying against a **new, empty** database, configure the same `DATABASE_URL` and `WASTEWISE_SQLITE_DEMO=false` locally, then run:
 
