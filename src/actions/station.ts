@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import { fail, success, redirectTarget } from "@/lib/flash";
-import { toNumber } from "@/lib/csv";
 import { round, startOfDay } from "@/lib/utils";
 
 const ALLOWED = ["ADMIN", "MESS_MANAGER", "WASTE_MANAGER"] as const;
@@ -33,43 +32,43 @@ export async function recordStationReading(fd: FormData) {
   const station = await prisma.station.findUnique({ where: { id: stationId } });
   if (!station) fail(path, "Station not found.");
 
-  const organicKg = Math.max(0, toNumber(str(fd, "organicKg"), 0));
-  const recyclableKg = Math.max(0, toNumber(str(fd, "recyclableKg"), 0));
-  const rejectKg = Math.max(0, toNumber(str(fd, "rejectKg"), 0));
+  const weights = ["organicKg", "recyclableKg", "rejectKg"].map((key) => Number(str(fd, key, "0")));
+  if (weights.some((weight) => !Number.isFinite(weight) || weight < 0)) fail(path, "Enter valid, non-negative weights.");
+  const [organicKg, recyclableKg, rejectKg] = weights;
   if (organicKg + recyclableKg + rejectKg <= 0) fail(path, "Enter at least one weight above zero.");
 
   const today = startOfDay(new Date());
   const rows: {
     category: string;
-    subCategory: string;
+    subCategory: string | null;
     source: string;
     weightKg: number;
   }[] = [];
-  if (organicKg > 0) rows.push({ category: "FOOD", subCategory: "PLATE", source: "STATION", weightKg: organicKg });
-  if (recyclableKg > 0) rows.push({ category: "RECYCLABLE", subCategory: "PLASTIC", source: "STATION", weightKg: recyclableKg });
-  if (rejectKg > 0) rows.push({ category: "REJECT", subCategory: "CONTAMINATED", source: "STATION", weightKg: rejectKg });
+  if (organicKg > 0) rows.push({ category: "FOOD", subCategory: null, source: "STATION", weightKg: organicKg });
+  if (recyclableKg > 0) rows.push({ category: "RECYCLABLE", subCategory: null, source: "STATION", weightKg: recyclableKg });
+  if (rejectKg > 0) rows.push({ category: "REJECT", subCategory: null, source: "STATION", weightKg: rejectKg });
 
-  await prisma.wasteRecord.createMany({
-    data: rows.map((r) => ({
-      date: today,
-      location: station!.location,
-      mealType: null,
-      treatmentDestination: r.category === "FOOD" ? "COMPOST" : r.category === "RECYCLABLE" ? "RECYCLE" : "DISPOSAL",
-      notes: `Station reading (${station!.name})`,
-      ...r,
-    })),
-  });
-
-  await prisma.station.update({
-    where: { id: stationId },
-    data: {
-      organicKg: round(station!.organicKg + organicKg, 2),
-      recyclableKg: round(station!.recyclableKg + recyclableKg, 2),
-      rejectKg: round(station!.rejectKg + rejectKg, 2),
-      currentWeightKg: round(station!.currentWeightKg + organicKg + recyclableKg + rejectKg, 2),
-      status: "ONLINE",
-    },
-  });
+  await prisma.$transaction([
+    prisma.wasteRecord.createMany({
+      data: rows.map((r) => ({
+        date: today,
+        location: station.location,
+        mealType: null,
+        treatmentDestination: "PENDING",
+        notes: `Station reading (${station.name})`,
+        ...r,
+      })),
+    }),
+    prisma.station.update({
+      where: { id: stationId },
+      data: {
+        organicKg: { increment: organicKg },
+        recyclableKg: { increment: recyclableKg },
+        rejectKg: { increment: rejectKg },
+        currentWeightKg: { increment: organicKg + recyclableKg + rejectKg },
+      },
+    }),
+  ]);
 
   refresh();
   success(path, `Recorded ${round(organicKg + recyclableKg + rejectKg, 1)} kg at ${station!.name}.`);

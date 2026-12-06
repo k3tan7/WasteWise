@@ -1,277 +1,82 @@
-import { Cpu, Scale, Wifi } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, Clock3, Scale, Trash2 } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
+import { getSettings } from "@/lib/settings";
 import { collectStation, recordStationReading, setStationStatus } from "@/actions/station";
-import {
-  Badge,
-  Card,
-  CardBody,
-  CardHeader,
-  CardTitle,
-  Field,
-  Input,
-  PageHeader,
-  ProgressBar,
-  Select,
-  Stat,
-  Table,
-  Td,
-  Th,
-  Tr,
-} from "@/components/ui";
-import { Flash, Modal, SubmitButton } from "@/components/form-ui";
-import { LiveCampusSimulator } from "@/components/live-simulator";
+import { Badge, Card, Field, Input, LinkButton, ProgressBar, Select, Table, Td, Th, Tr } from "@/components/ui";
+import { ConfirmButton, Flash, Modal, SubmitButton } from "@/components/form-ui";
 import { fmtDate, kg, num } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "WasteWise Station" };
 
-const STATUS_VARIANT: Record<string, string> = { ONLINE: "success", IDLE: "neutral", MAINTENANCE: "warning" };
+const statusVariant: Record<string, string> = { ONLINE: "success", IDLE: "neutral", MAINTENANCE: "warning" };
+const categoryLabel: Record<string, string> = { FOOD: "Food", RECYCLABLE: "Recyclable", REJECT: "Reject" };
 
-export default async function StationPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | undefined>>;
-}) {
+export default async function StationPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   await requireRole(["ADMIN", "MESS_MANAGER", "WASTE_MANAGER"]);
   const sp = await searchParams;
-
-  const [stations, activeBatch, recentReadings] = await Promise.all([
+  const [stations, recentReadings, settings] = await Promise.all([
     prisma.station.findMany({ orderBy: { name: "asc" } }),
-    prisma.treatmentBatch.findFirst({ where: { status: "ACTIVE" }, orderBy: { startDate: "desc" } }),
-    prisma.wasteRecord.findMany({
-      where: { source: "STATION" },
-      orderBy: { createdAt: "desc" },
-      take: 10,
-    }),
+    prisma.wasteRecord.findMany({ where: { source: "STATION" }, orderBy: { createdAt: "desc" }, take: 10 }),
+    getSettings(),
   ]);
+  const total = stations.reduce((sum, station) => sum + station.currentWeightKg, 0);
+  const nearingCapacity = stations.filter((station) => station.capacityKg > 0 && station.currentWeightKg / station.capacityKg >= 0.85).length;
 
-  const totalToday = stations.reduce((a, s) => a + s.currentWeightKg, 0);
-  const organic = stations.reduce((a, s) => a + s.organicKg, 0);
-  const recyclable = stations.reduce((a, s) => a + s.recyclableKg, 0);
-  const reject = stations.reduce((a, s) => a + s.rejectKg, 0);
-
-  return (
-    <div>
-      <PageHeader
-        title="WasteWise Station"
-        description="The physical collection point. Operators enter weights manually today; the same endpoint is ready for load cells, fill-level sensors and RFID identification over the API."
-        actions={
-          <Badge variant="brand">
-            <Wifi className="h-3 w-3" /> Sensor-ready architecture
-          </Badge>
-        }
-      />
-
-      <Flash error={sp.error} ok={sp.ok} />
-
-      <LiveCampusSimulator stations={stations} className="mb-6" />
-
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="On-station now" value={num(totalToday, 1)} unit="kg" tone="brand" />
-        <Stat label="Organic" value={num(organic, 1)} unit="kg" />
-        <Stat label="Recyclables" value={num(recyclable, 1)} unit="kg" />
-        <Stat label="Rejects" value={num(reject, 1)} unit="kg" />
+  return <div className="space-y-7">
+    <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <div>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.15em] text-brand-600">Waste &amp; impact / Collection</p>
+        <h1 className="mt-3 text-3xl font-semibold tracking-[-0.045em] text-ink-900 sm:text-[36px]">WasteWise Station<span className="text-brand-500">.</span></h1>
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-500">Monitor collection levels and record waste at each dining hall.</p>
       </div>
+      <LinkButton href="/waste" variant="secondary">View waste records <ArrowRight className="h-3.5 w-3.5" /></LinkButton>
+    </header>
 
-      <div className="mt-6 grid gap-5 lg:grid-cols-2">
+    <Flash error={sp.error} ok={sp.ok} />
+    {settings.demo_mode === "true" && <div className="rounded-xl border border-[#e8dfc9] bg-[#fcfaf4] px-4 py-3 text-xs leading-relaxed text-[#806b45]"><strong>Demo workspace.</strong> Station figures include simulated data and are not live sensor measurements.</div>}
+
+    <section aria-label="Collection overview" className="grid gap-3 sm:grid-cols-3">
+      <Card className="p-5"><p className="text-xs font-medium text-ink-500">Currently at stations</p><p className="mt-3 text-3xl font-semibold tracking-[-0.04em] text-ink-900">{num(total, 1)} <span className="text-sm font-normal text-ink-400">kg</span></p><p className="mt-1 text-xs text-ink-400">Since the last collection</p></Card>
+      <Card className="p-5"><p className="text-xs font-medium text-ink-500">Collection stations</p><p className="mt-3 text-3xl font-semibold tracking-[-0.04em] text-ink-900">{stations.length}</p><p className="mt-1 text-xs text-ink-400">Across both dining halls</p></Card>
+      <Card className="p-5"><p className="text-xs font-medium text-ink-500">Near capacity</p><p className="mt-3 text-3xl font-semibold tracking-[-0.04em] text-ink-900">{nearingCapacity}</p><p className="mt-1 text-xs text-ink-400">Stations at 85% or above</p></Card>
+    </section>
+
+    <section aria-labelledby="stations-heading">
+      <div className="mb-4"><h2 id="stations-heading" className="text-lg font-semibold tracking-tight text-ink-900">Collection stations</h2><p className="mt-1 text-xs text-ink-500">Weights reflect what remains at each station until it is collected.</p></div>
+      {stations.length === 0 ? <Card className="p-8 text-center text-sm text-ink-500">No collection stations have been set up yet.</Card> : <div className="grid gap-4 xl:grid-cols-2">
         {stations.map((s) => {
-          const fill = s.capacityKg > 0 ? (s.currentWeightKg / s.capacityKg) * 100 : 0;
-          return (
-            <Card key={s.id}>
-              <CardHeader>
-                <div>
-                  <CardTitle className="inline-flex items-center gap-2">
-                    <Cpu className="h-4 w-4 text-ink-500" /> {s.name}
-                  </CardTitle>
-                  <p className="mt-0.5 text-[11px] text-ink-500">{s.location}</p>
-                </div>
-                <Badge variant={STATUS_VARIANT[s.status]}>{s.status}</Badge>
-              </CardHeader>
-              <CardBody className="pt-3">
-                <div className="flex items-end justify-between">
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wide text-ink-400">Current weight</p>
-                    <p className="text-2xl font-semibold tabular-nums text-ink-900">{num(s.currentWeightKg, 1)} kg</p>
-                  </div>
-                  <p className="text-[11px] text-ink-400">capacity {num(s.capacityKg, 0)} kg</p>
-                </div>
-                <div className="mt-2">
-                  <ProgressBar value={fill} tone={fill > 85 ? "danger" : fill > 60 ? "warning" : "brand"} />
-                  <p className="mt-1 text-[10px] text-ink-400">{fill.toFixed(0)}% full</p>
-                </div>
-
-                <div className="mt-3 grid grid-cols-3 gap-2 text-center text-[11px]">
-                  <div className="rounded-lg bg-brand-50 py-1.5">
-                    <div className="font-semibold text-brand-700">{num(s.organicKg, 1)}</div>
-                    <div className="text-brand-600">organic</div>
-                  </div>
-                  <div className="rounded-lg bg-sky-50 py-1.5">
-                    <div className="font-semibold text-sky-700">{num(s.recyclableKg, 1)}</div>
-                    <div className="text-sky-600">recyclable</div>
-                  </div>
-                  <div className="rounded-lg bg-ink-100 py-1.5">
-                    <div className="font-semibold text-ink-700">{num(s.rejectKg, 1)}</div>
-                    <div className="text-ink-500">reject</div>
-                  </div>
-                </div>
-
-                <p className="mt-3 text-[10px] text-ink-400">
-                  {s.deviceId ? `Device ${s.deviceId} · ` : ""}
-                  Last collection {s.lastCollectionAt ? fmtDate(s.lastCollectionAt) : "never"}
-                </p>
-
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Modal trigger={<><Scale className="h-3.5 w-3.5" /> Weigh</>} size="sm" title={`Record reading — ${s.name}`} description="Manual weight entry (future hardware will post here automatically).">
-                    <form action={recordStationReading} className="space-y-3">
-                      <input type="hidden" name="redirectTo" value="/station" />
-                      <input type="hidden" name="stationId" value={s.id} />
-                      <div className="grid grid-cols-3 gap-3">
-                        <Field label="Organic kg">
-                          <Input name="organicKg" type="number" min={0} step="0.1" defaultValue={0} />
-                        </Field>
-                        <Field label="Recyclable kg">
-                          <Input name="recyclableKg" type="number" min={0} step="0.1" defaultValue={0} />
-                        </Field>
-                        <Field label="Reject kg">
-                          <Input name="rejectKg" type="number" min={0} step="0.1" defaultValue={0} />
-                        </Field>
-                      </div>
-                      <p className="text-[11px] text-ink-400">This creates waste records for today at {s.location}.</p>
-                      <SubmitButton>Save reading</SubmitButton>
-                    </form>
-                  </Modal>
-                  <form action={collectStation}>
-                    <input type="hidden" name="redirectTo" value="/station" />
-                    <input type="hidden" name="stationId" value={s.id} />
-                    <SubmitButton variant="secondary" size="sm" pendingLabel="…">
-                      Mark collected
-                    </SubmitButton>
-                  </form>
-                  <form action={setStationStatus} className="flex items-center gap-1.5">
-                    <input type="hidden" name="redirectTo" value="/station" />
-                    <input type="hidden" name="stationId" value={s.id} />
-                    <Select name="status" defaultValue={s.status} className="h-8 w-28 text-xs">
-                      <option value="ONLINE">Online</option>
-                      <option value="IDLE">Idle</option>
-                      <option value="MAINTENANCE">Maintenance</option>
-                    </Select>
-                    <SubmitButton variant="ghost" size="sm" pendingLabel="…">
-                      Set
-                    </SubmitButton>
-                  </form>
-                </div>
-              </CardBody>
-            </Card>
-          );
+          const fill = s.capacityKg > 0 ? s.currentWeightKg / s.capacityKg * 100 : null;
+          return <Card key={s.id} className="flex flex-col overflow-hidden">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-ink-100 px-5 py-5 sm:px-6">
+              <div className="flex min-w-0 items-start gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700"><Scale className="h-5 w-5" /></span><div><h3 className="text-base font-semibold tracking-tight text-ink-900">{s.location}</h3><p className="mt-1 text-xs text-ink-500">{s.name}</p></div></div>
+              <Badge variant={statusVariant[s.status]}>{s.status === "ONLINE" ? "Active" : s.status === "MAINTENANCE" ? "Maintenance" : "Idle"}</Badge>
+            </div>
+            <div className="flex-1 space-y-5 p-5 sm:p-6">
+              <div><div className="flex items-end justify-between gap-4"><div><p className="text-xs text-ink-500">Current weight</p><p className="mt-1 text-3xl font-semibold tracking-[-0.04em] text-ink-900">{num(s.currentWeightKg, 1)} <span className="text-sm font-normal text-ink-400">kg</span></p></div><p className="pb-1 text-right text-xs text-ink-500">{fill === null ? "Capacity not set" : `${num(fill, 0)}% of ${num(s.capacityKg, 0)} kg capacity`}</p></div>{fill !== null && <div className="mt-3"><ProgressBar value={fill} tone={fill >= 85 ? "danger" : fill >= 60 ? "warning" : "brand"} /></div>}</div>
+              <div className="grid grid-cols-3 divide-x divide-ink-200 rounded-xl bg-ink-50/80 py-3">{[["Food", s.organicKg], ["Recyclable", s.recyclableKg], ["Reject", s.rejectKg]].map(([label, value]) => <div key={label} className="px-3 sm:px-4"><p className="text-[11px] text-ink-500">{label}</p><p className="mt-1 text-sm font-semibold tabular-nums text-ink-800">{num(value as number, 1)} <span className="font-normal text-ink-400">kg</span></p></div>)}</div>
+              <p className="flex items-center gap-1.5 text-xs text-ink-500"><Clock3 className="h-3.5 w-3.5" /> Last collection: {s.lastCollectionAt ? fmtDate(s.lastCollectionAt, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "Not recorded"}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 border-t border-ink-100 bg-ink-50/40 px-5 py-4 sm:px-6">
+              <Modal trigger={<><Scale className="h-4 w-4" /> Record weight</>} title={`Record weight · ${s.location}`} description="Enter the additional waste weighed since the previous reading. These weights will be added to this station's current total.">
+                <form action={recordStationReading} className="space-y-5"><input type="hidden" name="redirectTo" value="/station" /><input type="hidden" name="stationId" value={s.id} />
+                  <div className="grid gap-3 sm:grid-cols-3"><Field label="Food waste (kg)"><Input name="organicKg" type="number" min="0" step="0.1" defaultValue="0" required /></Field><Field label="Recyclable (kg)"><Input name="recyclableKg" type="number" min="0" step="0.1" defaultValue="0" required /></Field><Field label="Reject (kg)"><Input name="rejectKg" type="number" min="0" step="0.1" defaultValue="0" required /></Field></div>
+                  <p className="text-xs leading-relaxed text-ink-500">The reading will also appear in the waste records for {s.location}.</p><SubmitButton className="w-full sm:w-auto">Save reading</SubmitButton>
+                </form>
+              </Modal>
+              <form action={collectStation}><input type="hidden" name="redirectTo" value="/station" /><input type="hidden" name="stationId" value={s.id} /><ConfirmButton variant="secondary" size="md" message={`Mark ${s.location} as collected? Its current station weights will be reset to zero.`}><Trash2 className="h-4 w-4" /> Mark collected</ConfirmButton></form>
+              <form action={setStationStatus} className="flex items-center gap-1.5 sm:ml-auto"><input type="hidden" name="redirectTo" value="/station" /><input type="hidden" name="stationId" value={s.id} /><Select aria-label={`Status for ${s.location}`} name="status" defaultValue={s.status} className="h-9 min-h-9 w-32 text-xs"><option value="ONLINE">Active</option><option value="IDLE">Idle</option><option value="MAINTENANCE">Maintenance</option></Select><SubmitButton variant="ghost" size="sm">Update</SubmitButton></form>
+            </div>
+          </Card>;
         })}
-      </div>
+      </div>}
+      <p className="mt-3 text-xs leading-relaxed text-ink-400">Station status is set by an operator; it does not indicate a live device connection.</p>
+    </section>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Current treatment batch</CardTitle>
-          </CardHeader>
-          <CardBody className="pt-3">
-            {activeBatch ? (
-              <div className="rounded-xl border border-ink-200 p-4">
-                <div className="flex items-center justify-between">
-                  <p className="font-mono text-sm font-medium text-ink-800">{activeBatch.code}</p>
-                  <Badge variant="warning">{activeBatch.status}</Badge>
-                </div>
-                <div className="mt-2 grid grid-cols-3 gap-2 text-center text-xs">
-                  <div>
-                    <div className="font-semibold tabular-nums text-ink-800">{num(activeBatch.inputKg, 0)} kg</div>
-                    <div className="text-ink-400">input</div>
-                  </div>
-                  <div>
-                    <div className="font-semibold tabular-nums text-ink-800">
-                      {num(activeBatch.expectedOutputLow ?? 0, 0)}–{num(activeBatch.expectedOutputHigh ?? 0, 0)}
-                    </div>
-                    <div className="text-ink-400">expected output</div>
-                  </div>
-                  <div>
-                    <div className="font-semibold text-ink-800">{activeBatch.destination ?? "—"}</div>
-                    <div className="text-ink-400">destination</div>
-                  </div>
-                </div>
-                <p className="mt-2 text-[11px] text-ink-500">
-                  Started {fmtDate(activeBatch.startDate)} · {activeBatch.method.replace(/_/g, " ").toLowerCase()}
-                </p>
-              </div>
-            ) : (
-              <p className="text-xs text-ink-400">No active treatment batch. Start one from Treatment &amp; Outputs.</p>
-            )}
-          </CardBody>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Recent station readings</CardTitle>
-          </CardHeader>
-          <div className="mt-3">
-            <Table>
-              <thead>
-                <tr>
-                  <Th>Time</Th>
-                  <Th>Location</Th>
-                  <Th>Category</Th>
-                  <Th className="text-right">Weight</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {recentReadings.length === 0 && (
-                  <Tr>
-                    <Td colSpan={4} className="text-center text-xs text-ink-400">
-                      No station readings recorded yet.
-                    </Td>
-                  </Tr>
-                )}
-                {recentReadings.map((r) => (
-                  <Tr key={r.id}>
-                    <Td className="text-xs text-ink-500">
-                      {fmtDate(r.createdAt, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
-                    </Td>
-                    <Td className="text-xs">{r.location}</Td>
-                    <Td>
-                      <Badge variant={r.category === "FOOD" ? "success" : r.category === "RECYCLABLE" ? "info" : "neutral"}>{r.category}</Badge>
-                    </Td>
-                    <Td className="text-right tabular-nums">{kg(r.weightKg)}</Td>
-                  </Tr>
-                ))}
-              </tbody>
-            </Table>
-          </div>
-        </Card>
-      </div>
-
-      <Card className="mt-6">
-        <CardHeader>
-          <CardTitle>Hardware integration roadmap</CardTitle>
-        </CardHeader>
-        <CardBody className="grid gap-3 text-[11px] text-ink-600 sm:grid-cols-3">
-          <div className="rounded-xl border border-ink-200 p-3">
-            <p className="font-medium text-ink-800">Sensor → API → database → dashboard</p>
-            <p className="mt-1">
-              A single `recordStationReading` endpoint accepts a station id and category weights. A load cell + ESP32 can POST the
-              same payload the manual form submits today.
-            </p>
-          </div>
-          <div className="rounded-xl border border-ink-200 p-3">
-            <p className="font-medium text-ink-800">Fill-level &amp; identity</p>
-            <p className="mt-1">
-              The station record carries a `deviceId` and capacity so fill-level sensors and RFID/QR identification can be added
-              without schema changes.
-            </p>
-          </div>
-          <div className="rounded-xl border border-ink-200 p-3">
-            <p className="font-medium text-ink-800">No hardware required</p>
-            <p className="mt-1">
-              The MVP is fully functional with manual entry — nothing here depends on physical hardware being present.
-            </p>
-          </div>
-        </CardBody>
-      </Card>
-    </div>
-  );
+    <section aria-labelledby="readings-heading"><Card><div className="flex flex-wrap items-start justify-between gap-3 px-5 pb-2 pt-5 sm:px-6"><div><h2 id="readings-heading" className="text-base font-semibold text-ink-900">Recent station readings</h2><p className="mt-1 text-xs text-ink-500">The latest individual waste entries from the stations.</p></div><Link href="/waste" className="text-xs font-medium text-brand-700 hover:underline">All waste records ↗</Link></div>
+      <Table><thead><tr><Th>Recorded</Th><Th>Dining hall</Th><Th>Category</Th><Th className="text-right">Weight</Th></tr></thead><tbody>{recentReadings.length === 0 ? <Tr><Td colSpan={4} className="py-8 text-center text-sm text-ink-400">No station readings have been recorded yet.</Td></Tr> : recentReadings.map((r) => <Tr key={r.id}><Td className="whitespace-nowrap text-xs text-ink-500">{fmtDate(r.createdAt, { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" })}</Td><Td className="text-xs font-medium">{r.location}</Td><Td><Badge variant={r.category === "FOOD" ? "success" : r.category === "RECYCLABLE" ? "info" : "neutral"}>{categoryLabel[r.category] ?? r.category}</Badge></Td><Td className="text-right font-medium tabular-nums">{kg(r.weightKg)}</Td></Tr>)}</tbody></Table>
+    </Card></section>
+  </div>;
 }
