@@ -33,20 +33,26 @@ export async function POST(req: Request) {
     longitude?: number;
   };
   try {
-    body = await req.json();
+    const parsed: unknown = await req.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return NextResponse.json({ error: "Body must be a JSON object." }, { status: 400 });
+    body = parsed;
   } catch {
     return NextResponse.json({ error: "Body must be JSON." }, { status: 400 });
   }
 
-  const num = (v: unknown): number => {
-    const n = typeof v === "number" ? v : Number(v);
-    return Number.isFinite(n) ? Math.max(0, n) : 0;
-  };
+  const num = (v: unknown): number => v == null ? 0 : typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
   const organicKg = num(body.organicKg);
   const recyclableKg = num(body.recyclableKg);
   const rejectKg = num(body.rejectKg);
+  if (![organicKg, recyclableKg, rejectKg].every((value) => Number.isFinite(value) && value >= 0)) {
+    return NextResponse.json({ error: "Weights must be valid non-negative numbers." }, { status: 422 });
+  }
   if (organicKg + recyclableKg + rejectKg <= 0) {
     return NextResponse.json({ error: "At least one weight must be greater than zero." }, { status: 422 });
+  }
+
+  if ((body.stationId != null && typeof body.stationId !== "string") || (body.deviceId != null && typeof body.deviceId !== "string")) {
+    return NextResponse.json({ error: "Station and device identifiers must be strings." }, { status: 422 });
   }
 
   // Resolve the station by explicit id or by the device identifier burned into
@@ -62,32 +68,21 @@ export async function POST(req: Request) {
 
   const today = startOfDay(new Date());
   const rows = [
-    organicKg > 0 && { category: "FOOD", subCategory: "PLATE", source: "STATION", weightKg: organicKg, treatmentDestination: "COMPOST" },
-    recyclableKg > 0 && { category: "RECYCLABLE", subCategory: "PLASTIC", source: "STATION", weightKg: recyclableKg, treatmentDestination: "RECYCLE" },
-    rejectKg > 0 && { category: "REJECT", subCategory: "CONTAMINATED", source: "STATION", weightKg: rejectKg, treatmentDestination: "DISPOSAL" },
-  ].filter(Boolean) as { category: string; subCategory: string; source: string; weightKg: number; treatmentDestination: string }[];
-
-  await prisma.wasteRecord.createMany({
-    data: rows.map((r) => ({
-      date: today,
-      location: station.location,
-      mealType: null,
-      notes: `Station ingest (${station.name})`,
-      ...r,
-    })),
-  });
-
+    organicKg > 0 && { category: "FOOD", weightKg: organicKg },
+    recyclableKg > 0 && { category: "RECYCLABLE", weightKg: recyclableKg },
+    rejectKg > 0 && { category: "REJECT", weightKg: rejectKg },
+  ].filter(Boolean) as { category: string; weightKg: number }[];
   const total = round(organicKg + recyclableKg + rejectKg, 2);
-  await prisma.station.update({
-    where: { id: station.id },
-    data: {
-      organicKg: round(station.organicKg + organicKg, 2),
-      recyclableKg: round(station.recyclableKg + recyclableKg, 2),
-      rejectKg: round(station.rejectKg + rejectKg, 2),
-      currentWeightKg: round(station.currentWeightKg + total, 2),
-      status: "ONLINE",
-    },
-  });
+  await prisma.$transaction([
+    prisma.wasteRecord.createMany({ data: rows.map((r) => ({
+      date: today, location: station.location, mealType: null, source: "STATION",
+      treatmentDestination: "PENDING", notes: `Station ingest (${station.name})`, ...r,
+    })) }),
+    prisma.station.update({ where: { id: station.id }, data: {
+      organicKg: { increment: organicKg }, recyclableKg: { increment: recyclableKg },
+      rejectKg: { increment: rejectKg }, currentWeightKg: { increment: organicKg + recyclableKg + rejectKg },
+    } }),
+  ]);
 
   return NextResponse.json({
     ok: true,

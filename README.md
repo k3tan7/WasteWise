@@ -13,3 +13,18 @@ Run `npm run typecheck`, `npm run lint`, `npm test` and `npm run build` to check
 ## Current boundaries
 
 The application tracks campus-wide meal sessions, not independent per-hall sessions. The existing attendance record holds one location per day, not a separate ID-card scan at each meal. Inventory uses aggregate stock, not batch-level expiry or FIFO. A complete surplus recovery workflow, multi-tenant isolation, durable Vercel storage, ID-card integration and production-ready security are not implemented. The model and reports use seeded assumptions until replaced by verified operational data.
+
+
+## Persistent PostgreSQL on Vercel
+
+The bundled SQLite database is a disposable demo and cannot keep changes in sync across Vercel instances. Connect a managed PostgreSQL database (for example, Neon through the Vercel Marketplace) to the project. Confirm the database environment variable is named `DATABASE_URL` and remove or set `WASTEWISE_SQLITE_DEMO=false` for the target environment. Do not paste connection strings into source control.
+
+Before deploying against a **new, empty** database, configure the same `DATABASE_URL` and `WASTEWISE_SQLITE_DEMO=false` locally, then run:
+
+```sh
+npm run db:generate
+npm run db:push:postgres
+npm run db:seed
+```
+
+The seed command deletes and replaces data, so use it only for a new disposable demo database. It does not migrate an existing SQLite database. For existing records, back up the database first and run `npm run db:reconcile-waste` to recompute meal waste totals and prediction scores from linked waste records. Meals without supporting food-waste records are left untouched. Deploy after initializing the database and configuring the environment. The Prisma client is generated for the configured provider during installation/build; use `npm run db:generate` after changing providers locally.

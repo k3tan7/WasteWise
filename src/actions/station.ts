@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import { fail, success, redirectTarget } from "@/lib/flash";
 import { round, startOfDay } from "@/lib/utils";
+import { syncMealWaste } from "@/lib/services/waste-sync";
 
 const ALLOWED = ["ADMIN", "MESS_MANAGER", "WASTE_MANAGER"] as const;
 
@@ -146,7 +147,9 @@ export async function simulateLiveReadingAction(input: {
   const dishPool = menuDishes.length > 0 ? menuDishes : await prisma.dish.findMany({ take: 12 });
   const dish = dishPool.length > 0 ? dishPool[Math.floor(Math.random() * dishPool.length)] : null;
 
-  const record = await prisma.wasteRecord.create({
+  const record = await prisma.$transaction(async (tx) => {
+    const meal = await tx.meal.findUnique({ where: { date_mealType: { date: today, mealType } } });
+    const created = await tx.wasteRecord.create({
     data: {
       date: today,
       category: cat,
@@ -156,9 +159,19 @@ export async function simulateLiveReadingAction(input: {
       weightKg: weight,
       treatmentDestination: dest,
       mealType,
+      mealId: meal?.id ?? null,
       dishId: dish?.id,
       notes: input.notes || `Live simulated reading from ${station.name}${dish ? ` (${dish.name})` : ""}`,
     },
+    });
+    await tx.station.update({ where: { id: station.id }, data: {
+      organicKg: { increment: cat === "FOOD" ? weight : 0 },
+      recyclableKg: { increment: cat === "RECYCLABLE" ? weight : 0 },
+      rejectKg: { increment: cat === "REJECT" ? weight : 0 },
+      currentWeightKg: { increment: weight },
+    } });
+    if (meal) await syncMealWaste(tx, meal.id);
+    return created;
   });
 
   let anomalyCreated = false;
@@ -193,21 +206,6 @@ export async function simulateLiveReadingAction(input: {
     });
     anomalyCreated = true;
   }
-
-  const orgAdd = cat === "FOOD" ? weight : 0;
-  const recAdd = cat === "RECYCLABLE" ? weight : 0;
-  const rejAdd = cat === "REJECT" ? weight : 0;
-
-  await prisma.station.update({
-    where: { id: station.id },
-    data: {
-      organicKg: round(station.organicKg + orgAdd, 2),
-      recyclableKg: round(station.recyclableKg + recAdd, 2),
-      rejectKg: round(station.rejectKg + rejAdd, 2),
-      currentWeightKg: round(station.currentWeightKg + weight, 2),
-      status: "ONLINE",
-    },
-  });
 
   refresh();
 

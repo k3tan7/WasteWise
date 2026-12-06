@@ -69,8 +69,10 @@ function resolveDatabaseUrl(): string {
       rawUrl !== "file:./prisma/dev.db",
   );
 
-  if (rawUrl && !rawUrl.startsWith("file:")) {
-    throw new Error("DATABASE_URL must be a SQLite file URL; PostgreSQL is not configured in this version.");
+  if (rawUrl && /^postgres(?:ql)?:\/\//.test(rawUrl)) {
+    return rawUrl;
+  } else if (rawUrl && !rawUrl.startsWith("file:")) {
+    throw new Error("DATABASE_URL must be a PostgreSQL or SQLite file URL.");
   } else if (isCustomSqlitePath && rawUrl) {
     // Respect explicit custom file paths such as /tmp/... or test DBs if accessible
     const filePath = rawUrl.slice("file:".length);

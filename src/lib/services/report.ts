@@ -52,7 +52,7 @@ export async function buildMonthlyReport(monthStart: Date): Promise<MonthlyRepor
     where: { status: "COMPLETED", endDate: { gte: from, lte: to } },
   });
 
-  const [settings, totalStudents, meals, wasteAgg, wastePreds, orders, txns, outputs, anomalies, dishAgg] =
+  const [settings, totalStudents, meals, wasteAgg, wastePreds, orders, txns, outputs, anomalies, dishAgg, diverted] =
     await Promise.all([
       getSettings(),
       prisma.student.count({ where: { active: true } }),
@@ -69,6 +69,7 @@ export async function buildMonthlyReport(monthStart: Date): Promise<MonthlyRepor
         _sum: { leftoverKg: true },
         _avg: { wastePct: true },
       }),
+      prisma.wasteRecord.aggregate({ where: { date: { gte: from, lte: to }, treatmentDestination: { in: ["COMPOST", "BIOGAS", "RECYCLE"] } }, _sum: { weightKg: true } }),
     ]);
 
   const dishes = await prisma.dish.findMany({ where: { id: { in: dishAgg.map((d) => d.dishId) } }, select: { id: true, name: true } });
@@ -106,7 +107,7 @@ export async function buildMonthlyReport(monthStart: Date): Promise<MonthlyRepor
   const usefulOutput = compostKg + digestateKg;
   const treatmentRecoveryPct = totalInput > 0 ? round((usefulOutput / totalInput) * 100, 1) : 0;
 
-  const wasteDivertedKg = round(Math.max(0, totalWasteKg - rejectKg), 1);
+  const wasteDivertedKg = round(diverted._sum.weightKg ?? 0, 1);
   const diversionRatePct = totalWasteKg > 0 ? round((wasteDivertedKg / totalWasteKg) * 100, 1) : 0;
 
   const predByMeal = new Map(wastePreds.map((w) => [`${toISODate(w.date)}|${w.mealType}`, w]));

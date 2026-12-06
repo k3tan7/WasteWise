@@ -4,16 +4,18 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && next build --webpack",
+    "build": "node scripts/generate-prisma.mjs && next build --webpack",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "db:push": "prisma db push",
-    "db:generate": "prisma generate",
+    "db:generate": "node scripts/generate-prisma.mjs",
     "db:seed": "tsx prisma/seed.ts",
     "db:reset": "prisma db push --force-reset && tsx prisma/seed.ts",
-    "postinstall": "prisma generate",
-    "test": "tsx --test tests/*.test.ts"
+    "postinstall": "node scripts/generate-prisma.mjs",
+    "test": "tsx --test tests/*.test.ts",
+    "db:push:postgres": "prisma db push --schema prisma/schema.postgresql.prisma --skip-generate",
+    "db:reconcile-waste": "tsx scripts/reconcile-waste.ts"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",

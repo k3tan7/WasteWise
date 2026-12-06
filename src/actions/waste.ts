@@ -10,6 +10,7 @@ import { predictWaste } from "@/lib/prediction/waste";
 import { detectWasteAnomaly } from "@/lib/prediction/anomaly";
 import { getSettings, dailyBaselineKg, anomalyThresholdPct } from "@/lib/settings";
 import { mlWastePredict, recordWastePrediction } from "@/lib/services/ml-forecast";
+import { adjustStationBalance, syncMealWaste } from "@/lib/services/waste-sync";
 
 const ALLOWED = ["ADMIN", "MESS_MANAGER", "WASTE_MANAGER"] as const;
 
@@ -24,6 +25,10 @@ function refresh() {
   revalidatePath("/dashboard");
   revalidatePath("/station");
   revalidatePath("/treatment");
+  revalidatePath("/meals");
+  revalidatePath("/predictions");
+  revalidatePath("/models");
+  revalidatePath("/reports");
 }
 
 /** Daily food-waste totals (kg) for the N days before `before`. */
@@ -56,7 +61,8 @@ export async function createWasteRecord(fd: FormData) {
     : null;
 
   try {
-    await prisma.wasteRecord.create({
+    await prisma.$transaction(async (tx) => {
+      await tx.wasteRecord.create({
       data: {
         date: startOfDay(date),
         mealType,
@@ -72,6 +78,8 @@ export async function createWasteRecord(fd: FormData) {
         notes: str(fd, "notes") || null,
         recordedBy: user.name,
       },
+      });
+      if (meal) await syncMealWaste(tx, meal.id);
     });
   } catch {
     fail(path, "Could not save the waste record.");
@@ -87,21 +95,28 @@ export async function updateWasteRecord(fd: FormData) {
   const weightKg = toNumber(str(fd, "weightKg"), 0);
   if (!id) fail(path, "Missing record id.");
   if (weightKg <= 0) fail(path, "Weight must be greater than zero.");
-  await prisma.wasteRecord
-    .update({
-      where: { id },
-      data: {
-        weightKg,
-        category: str(fd, "category"),
+  const category = str(fd, "category");
+  if (!["FOOD", "RECYCLABLE", "REJECT"].includes(category)) fail(path, "Invalid waste category.");
+  try {
+    await prisma.$transaction(async (tx) => {
+      const previous = await tx.wasteRecord.findUniqueOrThrow({ where: { id } });
+      await adjustStationBalance(tx, previous, -1);
+      const updated = await tx.wasteRecord.update({ where: { id }, data: {
+        weightKg, category,
         subCategory: str(fd, "subCategory") || null,
         source: str(fd, "source", "OTHER"),
         location: str(fd, "location", "Pushpa Devi Dining"),
         treatmentDestination: str(fd, "treatmentDestination", "PENDING"),
         reasonId: str(fd, "reasonId") || null,
         notes: str(fd, "notes") || null,
-      },
-    })
-    .catch(() => fail(path, "Could not update the record."));
+      } });
+      await adjustStationBalance(tx, updated, 1);
+      const meal = previous.mealId ? { id: previous.mealId } : previous.mealType
+        ? await tx.meal.findUnique({ where: { date_mealType: { date: previous.date, mealType: previous.mealType } } }) : null;
+      if (meal) await syncMealWaste(tx, meal.id);
+    });
+  } catch { fail(path, "Could not update the record."); }
+
   refresh();
   success(path, "Waste record updated.");
 }
@@ -109,7 +124,15 @@ export async function updateWasteRecord(fd: FormData) {
 export async function deleteWasteRecord(fd: FormData) {
   await requireRole([...ALLOWED]);
   const path = redirectTarget(fd, "/waste");
-  await prisma.wasteRecord.delete({ where: { id: str(fd, "id") } }).catch(() => fail(path, "Could not delete."));
+  try {
+    await prisma.$transaction(async (tx) => {
+      const previous = await tx.wasteRecord.delete({ where: { id: str(fd, "id") } });
+      await adjustStationBalance(tx, previous, -1);
+      const meal = previous.mealId ? { id: previous.mealId } : previous.mealType
+        ? await tx.meal.findUnique({ where: { date_mealType: { date: previous.date, mealType: previous.mealType } } }) : null;
+      if (meal) await syncMealWaste(tx, meal.id);
+    });
+  } catch { fail(path, "Could not delete."); }
   refresh();
   success(path, "Waste record deleted.");
 }
@@ -132,10 +155,14 @@ export async function importWasteCsv(fd: FormData) {
       continue;
     }
     const category = (r.category ?? "FOOD").toUpperCase().replace(/[^A-Z]/g, "");
-    await prisma.wasteRecord.create({
+    const mealType = (r.mealType ?? "").toUpperCase() || null;
+    await prisma.$transaction(async (tx) => {
+      const meal = mealType ? await tx.meal.findUnique({ where: { date_mealType: { date: startOfDay(date), mealType } } }) : null;
+      await tx.wasteRecord.create({
       data: {
         date: startOfDay(date),
-        mealType: (r.mealType ?? "").toUpperCase() || null,
+        mealType,
+        mealId: meal?.id ?? null,
         location: (r.location ?? "Pushpa Devi Dining").trim() || "Pushpa Devi Dining",
         category: ["FOOD", "RECYCLABLE", "REJECT"].includes(category) ? category : "FOOD",
         subCategory: (r.subCategory ?? "").toUpperCase() || null,
@@ -144,6 +171,8 @@ export async function importWasteCsv(fd: FormData) {
         treatmentDestination: (r.treatmentDestination ?? "PENDING").toUpperCase() || "PENDING",
         notes: (r.notes ?? "").trim() || null,
       },
+      });
+      if (meal) await syncMealWaste(tx, meal.id);
     });
     count++;
   }

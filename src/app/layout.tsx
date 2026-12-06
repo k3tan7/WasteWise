@@ -7,7 +7,7 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 
 export const metadata: Metadata = {
   title: {
-    default: "WasteWise — Predict. Prevent. Process. Reuse.",
+    default: "WasteWise — Predict. Prevent. Recover. Transform.",
     template: "%s · WasteWise",
   },
   description:

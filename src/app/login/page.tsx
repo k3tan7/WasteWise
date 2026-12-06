@@ -33,7 +33,7 @@ export default async function LoginPage({
           <div className="mb-8 inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#b6cfb4]"><span className="h-1.5 w-1.5 rounded-full bg-[#a8c6a7]" /> A more considered approach</div>
           <h2 className="text-5xl font-medium leading-[1.1] tracking-[-0.045em] xl:text-6xl">Better decisions start <span className="font-normal italic text-[#b6cfb4]">at the table.</span></h2>
           <p className="mt-6 max-w-md text-sm leading-7 text-white/60">A clearer way to plan meals, understand demand and make the most of every resource.</p>
-          <div className="mt-12 flex items-center gap-3 border-t border-white/15 pt-6 text-xs text-white/55"><Leaf className="h-4 w-4 text-[#aac7a9]" /> Plan smarter. Waste less. Recover value.</div>
+          <div className="mt-12 flex items-center gap-3 border-t border-white/15 pt-6 text-xs text-white/55"><Leaf className="h-4 w-4 text-[#aac7a9]" /> Predict. Prevent. Recover. Transform.</div>
         </div>
         <p className="relative z-10 text-[11px] text-white/40">WasteWise · Campus operations</p>
         <div aria-hidden="true" className="pointer-events-none absolute -bottom-64 -right-52 h-[600px] w-[600px] rounded-full border border-white/5" /><div aria-hidden="true" className="pointer-events-none absolute -bottom-52 -right-40 h-[500px] w-[500px] rounded-full border border-white/5" />

@@ -9,6 +9,7 @@ import { startOfDay, round } from "@/lib/utils";
 import { MEAL_TYPES } from "@/lib/constants";
 import { forecastMeal } from "@/lib/services/forecast";
 import { recordDemandPrediction } from "@/lib/services/ml-forecast";
+import { syncMealWaste } from "@/lib/services/waste-sync";
 
 const ALLOWED = ["ADMIN", "MESS_MANAGER"] as const;
 
@@ -44,7 +45,10 @@ export async function createMeal(fd: FormData) {
   }
 
   try {
-    await prisma.meal.create({ data: { date: date!, mealType, expectedStudents, menuId, status: "PLANNED" } });
+    await prisma.$transaction(async (tx) => {
+      const meal = await tx.meal.create({ data: { date: date!, mealType, expectedStudents, menuId, status: "PLANNED" } });
+      await syncMealWaste(tx, meal.id);
+    });
   } catch {
     fail(path, "Could not create the meal. A meal for this date and session may already exist.");
   }
@@ -164,7 +168,7 @@ export async function completeMeal(fd: FormData) {
   if (actualConsumption > actualPrep)
     fail(path, "Meals served cannot exceed the number prepared.");
 
-  const previous = await prisma.wasteRecord.findMany({ where: { mealId, category: "FOOD" } });
+  const previous = await prisma.wasteRecord.findMany({ where: { date: meal!.date, mealType: meal!.mealType, category: "FOOD" } });
   const totalFor = (source: string) => round(previous.filter((r) => r.source === source).reduce((sum, r) => sum + r.weightKg, 0), 2);
   const existingPlate = totalFor("PLATE");
   const existingUnserved = totalFor("UNSERVED");
@@ -187,6 +191,7 @@ export async function completeMeal(fd: FormData) {
         location: "Unassigned", category: "FOOD", subCategory: r.source, source: r.source,
         weightKg: r.weightKg, treatmentDestination: "PENDING", recordedBy: user.name,
       })) });
+      await syncMealWaste(tx, mealId);
       const prediction = await tx.mealPrediction.findUnique({ where: { date_mealType: { date: startOfDay(meal!.date), mealType: meal!.mealType } } });
       if (prediction) await tx.mealPrediction.update({ where: { id: prediction.id }, data: { actualConsumption, error: actualConsumption - prediction.predictedConsumption } });
       const mlPredictions = await tx.mlPrediction.findMany({ where: { date: startOfDay(meal!.date), mealType: meal!.mealType, kind: { in: ["DEMAND", "WASTE"] } } });

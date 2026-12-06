@@ -59,7 +59,7 @@ export default async function ReportsPage({
           tone={positive ? "brand" : "danger"}
           hint={`vs ${num(report.baselineExpectedKg)} kg assumed baseline (${report.recordedDays} d)`}
         />
-        <Stat label="Diversion rate" value={`${report.diversionRatePct.toFixed(1)}%`} />
+        <Stat label="Assigned for recovery" value={`${report.diversionRatePct.toFixed(1)}%`} />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
@@ -81,7 +81,7 @@ export default async function ReportsPage({
                 {Math.abs(report.wasteReductionPct)}% {positive ? "below" : "above"}
               </strong>{" "}
               the {num(report.baselineExpectedKg)} kg assumed baseline for the month. {num(report.wasteDivertedKg, 1)} kg of waste was
-              diverted from disposal, and treatment produced <strong>{num(report.compostKg)} kg of compost</strong> plus{" "}
+              assigned to composting, biogas or recycling, and treatment produced <strong>{num(report.compostKg)} kg of compost</strong> plus{" "}
               <strong>{num(report.biogasM3)} m³ of biogas</strong>.
             </p>
             <div className="mt-4 grid gap-1 sm:grid-cols-2">
@@ -246,8 +246,7 @@ export default async function ReportsPage({
 
       <p className="mt-6 text-[11px] text-ink-400">
         Generated {fmtDate(new Date())} · Definitions: waste per meal = food waste ÷ meals served; inventory efficiency =
-        recorded consumption ÷ recorded receipts; treatment recovery = useful output ÷ treatment input; diversion rate =
-        (total waste − reject) ÷ total waste.
+        recorded consumption ÷ recorded receipts; treatment recovery = useful output ÷ treatment input; assigned for recovery = waste assigned to composting, biogas or recycling ÷ total waste. Assignment does not confirm processing.
       </p>
     </div>
   );
