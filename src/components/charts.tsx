@@ -192,7 +192,7 @@ export function TrendChart({
   area = false,
   unit = "",
 }: {
-  data: Record<string, string | number>[];
+  data: Record<string, string | number | null>[];
   xKey: string;
   series: Series[];
   height?: number;

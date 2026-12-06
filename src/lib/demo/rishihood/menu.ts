@@ -5,13 +5,12 @@ import type { RecipeSeed } from "./recipes";
 // ---------------------------------------------------------------------------
 // RISHIHOOD UNIVERSITY — CAMPUS COMPOSITION
 // ---------------------------------------------------------------------------
-// Unified residential campus (~2,500 students, no separate hostels) served by
-// Pushpa Devi Dining (75%) and Main Dining (25%), plus ~200 staff who eat
-// breakfast and lunch in the mess.
+// Approximately 2,400 students can choose either dining hall for any meal.
+// A 75/25 split is a demo capacity assumption; around 200 staff are included.
 export const RISHIHOOD = {
   name: "Rishihood University",
-  /** students on roll (all residential) */
-  enrolledStudents: 2500,
+  /** approximate students on roll */
+  enrolledStudents: 2400,
   staff: 200,
   /** non-teaching + teaching staff eat these meals */
   staffMeals: ["BREAKFAST", "LUNCH"] as const,

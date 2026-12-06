@@ -39,7 +39,6 @@ const DAILY_BASELINE_KG = Number(DEFAULT_SETTINGS.baseline_waste_kg_per_day.valu
 // recent service is always evaluated independently — the open anomaly is the
 // entry point to the root-cause workflow and must never be crowded out.
 const MAX_HISTORICAL_ANOMALIES = 4;
-const rand = seededRandom(20261005);
 
 // ---------------------------------------------------------------------------
 // Reference data
@@ -85,6 +84,7 @@ type CampusEvent = {
 
 /** Seed (or reset) the full demo campus. Safe to call repeatedly. */
 export async function seedDemoCampus() {
+  const rand = seededRandom(20261005);
   console.log("🌱 Seeding WasteWise demo campus…");
 
   // Reset (order respects FKs).
@@ -441,7 +441,7 @@ export async function seedDemoCampus() {
       if (LOW_ATTENDANCE_DAYS.has(d) && mealType === "DINNER") prepDeviation += 0.025;
       if (isSpikeMeal) prepDeviation += spike.prep;
       if (event?.expectedGuests && !event.guestsArrived && mealType === "LUNCH") prepDeviation += 0.035;
-      const actualPrep = Math.round(prediction.recommendedPrep * (1 + prepDeviation));
+      const actualPrep = Math.max(actualConsumption, Math.round(prediction.recommendedPrep * (1 + prepDeviation)));
 
       // --- Dish-level waste, derived from the menu itself ------------------
       const catCounts = new Map<string, number>();
@@ -1064,8 +1064,6 @@ export async function seedDemoCampus() {
   console.log("  • training regression models…");
   try {
     const { trainModels } = await import("@/lib/ml/registry");
-    const { forecastMeal } = await import("@/lib/services/forecast");
-    const { mlWastePredict, recordWastePrediction } = await import("@/lib/services/ml-forecast");
 
     const summaries = await trainModels(["DEMAND", "WASTE"]);
     console.log(
@@ -1076,137 +1074,9 @@ export async function seedDemoCampus() {
           .join("  ")
     );
 
-    // Backfill the *held-out* recent window so live scoring shows honest,
-    // out-of-sample error rather than in-sample fit.
-    const BACKFILL = 7;
-    for (let i = BACKFILL - 1; i >= 0; i--) {
-      const day = addDays(today, -i);
-      const dayMeals = await prisma.meal.findMany({ where: { date: day } });
-      for (const meal of dayMeals) {
-        const fc = await forecastMeal(day, meal.mealType, { force: true });
-        const actual = meal.actualConsumption ?? null;
-        await prisma.mealPrediction.upsert({
-          where: { date_mealType: { date: day, mealType: meal.mealType } },
-          update: {
-            predictedConsumption: fc.predicted,
-            recommendedPrep: fc.recommendedPrep,
-            rangeLow: fc.rangeLow,
-            rangeHigh: fc.rangeHigh,
-            confidence: fc.confidence,
-            model: fc.model,
-            actualConsumption: actual,
-            error: actual != null ? actual - fc.predicted : null,
-          },
-          create: {
-            date: day,
-            mealType: meal.mealType,
-            predictedConsumption: fc.predicted,
-            recommendedPrep: fc.recommendedPrep,
-            rangeLow: fc.rangeLow,
-            rangeHigh: fc.rangeHigh,
-            confidence: fc.confidence,
-            model: fc.model,
-            actualConsumption: actual,
-            error: actual != null ? actual - fc.predicted : null,
-            inputs: JSON.stringify({ attendance: fc.attendance, method: fc.method }),
-          },
-        });
-        await prisma.meal.update({
-          where: { id: meal.id },
-          data: { predictedConsumption: fc.predicted, recommendedPrep: fc.recommendedPrep },
-        });
+    // Preserve the forecasts generated chronologically above. Replacing past
+    // predictions with a newly trained model would distort evaluation.
 
-        const ml = await mlWastePredict(day, meal.mealType, {
-          predictedDemand: meal.predictedConsumption ?? fc.predicted,
-          recommendedPrep: meal.recommendedPrep ?? fc.recommendedPrep,
-          actualPrep: meal.actualPrep ?? 0,
-          actualConsumption: meal.actualConsumption ?? 0,
-          attendance: meal.expectedStudents,
-        });
-        if (ml) {
-          await recordWastePrediction(ml, day, meal.mealType, meal.totalWasteKg ?? null);
-          if (meal.totalWasteKg != null) {
-            await prisma.wastePrediction.upsert({
-              where: { date_mealType: { date: day, mealType: meal.mealType } },
-              update: {
-                expectedKg: ml.predicted,
-                rangeLow: ml.rangeLow,
-                rangeHigh: ml.rangeHigh,
-                actualKg: meal.totalWasteKg,
-                variancePct: ml.predicted > 0 ? Math.round(((meal.totalWasteKg - ml.predicted) / ml.predicted) * 1000) / 10 : null,
-                model: `ml-${ml.algorithm.toLowerCase()}-${ml.modelVersion}`,
-              },
-              create: {
-                date: day,
-                mealType: meal.mealType,
-                expectedKg: ml.predicted,
-                rangeLow: ml.rangeLow,
-                rangeHigh: ml.rangeHigh,
-                actualKg: meal.totalWasteKg,
-                variancePct: ml.predicted > 0 ? Math.round(((meal.totalWasteKg - ml.predicted) / ml.predicted) * 1000) / 10 : null,
-                model: `ml-${ml.algorithm.toLowerCase()}-${ml.modelVersion}`,
-              },
-            });
-          }
-        }
-      }
-    }
-    // Anomalies were flagged during the simulation against the statistical
-    // baseline. The backfill above has since replaced those days' expected
-    // waste with the ML model's value — which is also what the "Recompute"
-    // action in the app uses. Re-score the flags against that same expectation,
-    // otherwise one meal reads "+192% above expected" on the anomaly row and
-    // "+84%" on the expected-waste row at the same time.
-    const resyncFrom = addDays(today, -(BACKFILL - 1));
-    const anomalies = await prisma.wasteAnomaly.findMany({ where: { date: { gte: resyncFrom } } });
-    for (const a of anomalies) {
-      const [meal, prediction] = await Promise.all([
-        prisma.meal.findUnique({ where: { date_mealType: { date: a.date, mealType: a.mealType } } }),
-        prisma.wastePrediction.findUnique({ where: { date_mealType: { date: a.date, mealType: a.mealType } } }),
-      ]);
-      if (!meal?.totalWasteKg || !prediction || prediction.expectedKg <= 0) continue;
-
-      const history = await prisma.wasteRecord.findMany({
-        where: { category: "FOOD", mealType: a.mealType, date: { lt: a.date } },
-        select: { date: true, weightKg: true },
-      });
-      const res = detectWasteAnomaly({
-        actualKg: meal.totalWasteKg,
-        expectedKg: prediction.expectedKg,
-        history,
-        actualPrep: meal.actualPrep ?? undefined,
-        recommendedPrep: meal.recommendedPrep ?? undefined,
-        thresholdPct: Number(DEFAULT_SETTINGS.anomaly_threshold_pct.value),
-      });
-
-      if (!res.isAnomaly) {
-        // No longer unusual once the better model's expectation is used.
-        await prisma.correctiveAction.deleteMany({ where: { anomalyId: a.id } });
-        await prisma.alert.deleteMany({ where: { entityType: "WASTE_ANOMALY", entityId: a.id } });
-        await prisma.wasteAnomaly.delete({ where: { id: a.id } });
-        continue;
-      }
-
-      await prisma.wasteAnomaly.update({
-        where: { id: a.id },
-        data: {
-          expectedKg: prediction.expectedKg,
-          actualKg: meal.totalWasteKg,
-          variancePct: res.variancePct,
-          severity: res.severity,
-          contributors: JSON.stringify(res.contributors),
-          summary: res.summary,
-        },
-      });
-      await prisma.alert.updateMany({
-        where: { entityType: "WASTE_ANOMALY", entityId: a.id },
-        data: {
-          title: `${a.mealType} waste anomaly (+${res.variancePct.toFixed(0)}%)`,
-          message: res.summary,
-          severity: res.severity === "HIGH" ? "CRITICAL" : "WARNING",
-        },
-      });
-    }
   } catch (e) {
     console.warn("  ⚠ ML training skipped:", (e as Error).message);
   }

@@ -29,3 +29,11 @@ test("demand fallback applies participation once and ignores future history", as
   assert.equal(result.recommendedPrep, 840);
   assert.equal(result.inputs.historySamples, 0);
 });
+
+
+test("dashboard trend distinguishes missing data from a recorded zero", async () => {
+  const { plateWasteTrend } = await import("../src/lib/dashboard-trend");
+  const end = new Date(2026, 11, 7);
+  const result = plateWasteTrend(end, [{ date: end, weightKg: 0 }], 2);
+  assert.deepEqual(result.map((day) => day.Plate), [null, 0]);
+});

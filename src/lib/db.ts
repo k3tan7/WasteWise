@@ -2,6 +2,10 @@ import { copyFileSync, existsSync, mkdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { PrismaClient } from "@prisma/client";
 
+// Campus dates are stored at local midnight. Use one timezone in local and
+// serverless Node runtimes so the same meal is found on every deployment.
+process.env.TZ = process.env.TZ || "Asia/Kolkata";
+
 /**
  * Walk upward from a starting directory to locate `prisma/dev.db` across local
  * builds, monorepos, and Vercel serverless bundles (`/var/task/prisma/dev.db`).
