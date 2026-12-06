@@ -4,7 +4,7 @@ import { PrismaClient } from "@prisma/client";
 
 // Campus dates are stored at local midnight. Use one timezone in local and
 // serverless Node runtimes so the same meal is found on every deployment.
-process.env.TZ = process.env.TZ || "Asia/Kolkata";
+process.env.TZ = process.env.WASTEWISE_TIME_ZONE || "Asia/Kolkata";
 
 /**
  * Walk upward from a starting directory to locate `prisma/dev.db` across local
