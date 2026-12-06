@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db";
 import { startOfDay, toISODate } from "@/lib/utils";
 import { predictDemand, type DemandHistoryRow } from "@/lib/prediction/demand";
 import { getSettings, prepBufferPct, participationBaseline } from "@/lib/settings";
-import { mlDemandPredict, recordDemandPrediction } from "@/lib/services/ml-forecast";
+import { mlDemandPredict, type MlPredictionResult } from "@/lib/services/ml-forecast";
 import { estimateHeadsOnCampus } from "@/lib/services/attendance";
 import type { RegressionMetrics } from "@/lib/ml/metrics";
 
@@ -27,11 +27,12 @@ export type MealForecast = {
   contributions: ForecastFactor[];
   attendance: number;
   stored: boolean;
+  mlResult?: MlPredictionResult;
 };
 
 /**
  * Produce a demand forecast for a date + meal.
- * Preference order: stored prediction → trained ML model → statistical baseline.
+ * Preference order: stored prediction → compatible trained regression model → statistical baseline.
  */
 export async function forecastMeal(
   date: Date,
@@ -65,16 +66,14 @@ export async function forecastMeal(
     }
   }
 
-  const [settings, enrolled, present, history, meal] = await Promise.all([
+  const [settings, enrolled, history] = await Promise.all([
     getSettings(),
     prisma.student.count({ where: { active: true } }),
-    prisma.attendance.count({ where: { date: day, present: true } }),
     prisma.meal.findMany({
       where: { date: { lt: day }, actualConsumption: { not: null } },
       select: { date: true, mealType: true, actualConsumption: true, expectedStudents: true },
       orderBy: { date: "asc" },
     }),
-    prisma.meal.findUnique({ where: { date_mealType: { date: day, mealType } } }),
   ]);
 
   const demandHistory: DemandHistoryRow[] = history.map((h) => ({
@@ -101,7 +100,7 @@ export async function forecastMeal(
   // -- Trained ML model takes precedence when available -------------------
   const ml = await mlDemandPredict(day, mealType);
   if (ml) {
-    await recordDemandPrediction(ml, day, mealType, meal?.actualConsumption ?? null);
+
     const factors: ForecastFactor[] = [
       {
         name: "Attendance",
@@ -133,8 +132,9 @@ export async function forecastMeal(
         value: c.value,
         note: `${(c.weight * 100).toFixed(0)}% model importance`,
       })),
-      attendance: present,
+      attendance: attendanceEstimate.heads,
       stored: false,
+      mlResult: ml,
     };
   }
 
@@ -151,7 +151,7 @@ export async function forecastMeal(
     method: "statistical",
     factors: stat.factors,
     contributions: stat.factors.map((f) => ({ name: f.name, value: f.value, note: f.note })),
-    attendance: present,
+    attendance: attendanceEstimate.heads,
     stored: false,
   };
 }

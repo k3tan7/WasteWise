@@ -7,7 +7,7 @@ import { fail, success, redirectTarget } from "@/lib/flash";
 import { toNumber } from "@/lib/csv";
 import { startOfDay, round } from "@/lib/utils";
 import { forecastMeal } from "@/lib/services/forecast";
-import { scoreMlPrediction } from "@/lib/services/ml-forecast";
+import { recordDemandPrediction, scoreMlPrediction } from "@/lib/services/ml-forecast";
 
 const ALLOWED = ["ADMIN", "MESS_MANAGER"] as const;
 
@@ -57,7 +57,9 @@ export async function generateMealPrediction(fd: FormData) {
   const meal = await prisma.meal.findUnique({ where: { id: mealId } });
   if (!meal) fail(path, "Meal not found.");
 
+  if (meal!.actualConsumption != null || startOfDay(meal!.date) < startOfDay(new Date())) fail(path, "Past or completed meal forecasts cannot be replaced.");
   const fc = await forecastMeal(meal!.date, meal!.mealType, { force: true });
+  if (fc.mlResult) await recordDemandPrediction(fc.mlResult, meal!.date, meal!.mealType);
   await prisma.mealPrediction.upsert({
     where: { date_mealType: { date: startOfDay(meal!.date), mealType: meal!.mealType } },
     update: {
@@ -67,6 +69,7 @@ export async function generateMealPrediction(fd: FormData) {
       rangeHigh: fc.rangeHigh,
       confidence: fc.confidence,
       model: fc.model,
+      inputs: JSON.stringify({ attendance: fc.attendance, mealType: meal!.mealType }),
     },
     create: {
       date: startOfDay(meal!.date),
@@ -98,7 +101,9 @@ export async function generateAllPredictions(fd: FormData) {
 
   let count = 0;
   for (const meal of meals) {
+    if (meal.actualConsumption != null || startOfDay(meal.date) < startOfDay(new Date())) continue;
     const fc = await forecastMeal(meal.date, meal.mealType, { force: true });
+    if (fc.mlResult) await recordDemandPrediction(fc.mlResult, meal.date, meal.mealType);
     await prisma.mealPrediction.upsert({
       where: { date_mealType: { date, mealType: meal.mealType } },
       update: {
@@ -108,6 +113,7 @@ export async function generateAllPredictions(fd: FormData) {
         rangeHigh: fc.rangeHigh,
         confidence: fc.confidence,
         model: fc.model,
+        inputs: JSON.stringify({ attendance: fc.attendance, mealType: meal.mealType }),
       },
       create: {
         date,
@@ -127,8 +133,9 @@ export async function generateAllPredictions(fd: FormData) {
     });
     count++;
   }
+  if (!count) fail(path, "All meals for this date are complete. Their original forecasts have been preserved.");
   refresh();
-  success(path, `Generated forecasts for ${count} meal(s).`);
+  success(path, `Generated forecasts for ${count} planned meal(s).`);
 }
 
 /**

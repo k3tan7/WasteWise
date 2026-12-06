@@ -75,7 +75,7 @@ function iso(d: Date) {
 export function predictDemand(input: DemandInput): DemandResult {
   const today = startOfDay(input.date);
   const sameMeal = input.history
-    .filter((h) => h.mealType === input.mealType && h.present > 0 && h.consumed >= 0)
+    .filter((h) => h.mealType === input.mealType && startOfDay(h.date).getTime() < today.getTime() && h.present > 0 && h.consumed >= 0)
     .map((h) => ({
       ...h,
       daysAgo: Math.max(0, Math.round((today.getTime() - startOfDay(h.date).getTime()) / 86400000)),
@@ -126,7 +126,7 @@ export function predictDemand(input: DemandInput): DemandResult {
     eventNote = e.label;
   }
 
-  const attendance = input.attendance > 0 ? input.attendance : input.enrolled * pBlend;
+  const attendance = input.attendance > 0 ? input.attendance : input.enrolled;
   const base = attendance * pBlend * dayFactor * trendFactor * eventFactor;
   const predicted = Math.max(0, Math.round(base));
 

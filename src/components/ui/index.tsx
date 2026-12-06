@@ -158,7 +158,7 @@ export function Label({ className, ...props }: ComponentProps<"label">) {
 }
 
 const fieldClass =
-  "w-full rounded-lg border border-ink-200 bg-white px-3 py-2 text-sm text-ink-900 placeholder:text-ink-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 disabled:bg-ink-50";
+  "min-h-10 w-full rounded-lg border border-ink-200 bg-white px-3 py-2 text-sm text-ink-900 placeholder:text-ink-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 disabled:bg-ink-50";
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
   return <input className={cn(fieldClass, className)} {...props} />;
@@ -189,9 +189,8 @@ export function Field({
 }) {
   return (
     <div className={className}>
-      {label && <Label>{label}</Label>}
-      {children}
-      {hint && <p className="mt-1 text-[11px] text-ink-400">{hint}</p>}
+      {label ? <label className="block"><span className="mb-1 block text-xs font-medium text-ink-600">{label}</span>{children}</label> : children}
+      {hint && <p className="mt-1 text-xs leading-relaxed text-ink-500">{hint}</p>}
     </div>
   );
 }

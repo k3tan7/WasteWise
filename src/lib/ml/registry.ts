@@ -3,6 +3,7 @@ import { evaluateForest, fitForest, forestSpread, predictForest, type ForestMode
 import { evaluateLinear, fitLinear, linearImportance, predictLinear, type LinearModel } from "@/lib/ml/linear";
 import type { RegressionMetrics } from "@/lib/ml/metrics";
 import { buildDemandDataset, buildWasteDataset, type Dataset } from "@/lib/ml/dataset";
+import { DEMAND_FEATURES, WASTE_FEATURES } from "@/lib/ml/features";
 
 export type ModelKind = "DEMAND" | "WASTE";
 export type Algorithm = "LINEAR" | "RANDOM_FOREST";
@@ -140,6 +141,9 @@ export async function trainModels(kinds: ModelKind[] = ["DEMAND", "WASTE"]): Pro
 export async function getActiveModel(kind: ModelKind) {
   const row = await prisma.mlModel.findFirst({ where: { kind, isActive: true }, orderBy: { trainedAt: "desc" } });
   if (!row) return null;
+  const expected = kind === "DEMAND" ? DEMAND_FEATURES : WASTE_FEATURES;
+  const storedNames = JSON.parse(row.featureNames) as string[];
+  if (JSON.stringify(storedNames) !== JSON.stringify(expected)) return null;
   const model = JSON.parse(row.artifact) as AnyModel;
   const metrics = JSON.parse(row.metrics) as RegressionMetrics;
   return { row, model, metrics };

@@ -17,3 +17,15 @@ test("purchase plan accounts for stock, safety and incoming orders", () => {
 test("baseline comparison handles a zero baseline", () => {
   assert.equal(reductionVsBaseline([10], 0, 1).reductionPct, 0);
 });
+
+test("demand fallback applies participation once and ignores future history", async () => {
+  const { predictDemand } = await import("../src/lib/prediction/demand");
+  const result = predictDemand({
+    date: new Date(2026, 11, 7), mealType: "LUNCH", attendance: 0, enrolled: 1000,
+    history: [{ date: new Date(2026, 11, 8), mealType: "LUNCH", present: 1000, consumed: 10 }],
+    baselineParticipationPct: 80, prepBufferPct: 5,
+  });
+  assert.equal(result.predicted, 800);
+  assert.equal(result.recommendedPrep, 840);
+  assert.equal(result.inputs.historySamples, 0);
+});

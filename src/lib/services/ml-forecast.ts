@@ -67,7 +67,7 @@ async function record(
 /** Score a meal's demand with the active demand model (if any). */
 export async function mlDemandPredict(date: Date, mealType: string): Promise<MlPredictionResult | null> {
   const active = await getActiveModel("DEMAND");
-  if (!active) return null;
+  if (!active || startOfDay(active.row.trainedAt).getTime() > startOfDay(date).getTime()) return null;
   const features = await demandFeatureRow(date, mealType);
   if (!features) return null;
 

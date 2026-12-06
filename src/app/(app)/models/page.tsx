@@ -1,10 +1,11 @@
-import { Brain, Database, RefreshCw, Rocket, TrendingUp } from "lucide-react";
+import { Brain, Database, RefreshCw, TrendingUp } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import { importanceOf, type AnyModel } from "@/lib/ml/registry";
+import { DEMAND_FEATURES, WASTE_FEATURES } from "@/lib/ml/features";
 import { regressionMetrics } from "@/lib/ml/metrics";
-import { backfillPredictionsAction, trainModelsAction } from "@/actions/models";
-import { Badge, Card, CardBody, CardHeader, CardTitle, Input, PageHeader, Stat, Table, Td, Th, Tr } from "@/components/ui";
+import { trainModelsAction } from "@/actions/models";
+import { Badge, Card, CardBody, CardHeader, CardTitle, PageHeader, Stat, Table, Td, Th, Tr } from "@/components/ui";
 import { Flash, SubmitButton } from "@/components/form-ui";
 import { BarsChart } from "@/components/charts";
 import { fmtDate, num } from "@/lib/utils";
@@ -51,7 +52,7 @@ export default async function ModelsPage({
     <div>
       <PageHeader
         title="Model performance"
-        description="WasteWise trains regression models on your own meal history. Demand is predicted by one model and food waste by another; both are versioned, evaluated on held-out data, and continuously re-scored against actuals."
+        description="Regression models estimate demand and waste from meal history; no language model is used. Waste estimates may use actual meal figures, so they are not always advance forecasts."
         actions={
           <>
             <form action={trainModelsAction}>
@@ -59,13 +60,6 @@ export default async function ModelsPage({
               <input type="hidden" name="kind" value="BOTH" />
               <SubmitButton pendingLabel="Training…">
                 <RefreshCw className="h-3.5 w-3.5" /> Retrain both models
-              </SubmitButton>
-            </form>
-            <form action={backfillPredictionsAction} className="flex items-center gap-2">
-              <input type="hidden" name="redirectTo" value="/models" />
-              <Input name="days" type="number" min={1} max={30} defaultValue={7} className="h-9 w-16 text-xs" />
-              <SubmitButton variant="secondary" pendingLabel="Scoring…">
-                <Rocket className="h-3.5 w-3.5" /> Re-score last N days
               </SubmitButton>
             </form>
           </>
@@ -81,10 +75,7 @@ export default async function ModelsPage({
             <div>
               <p className="text-xs font-semibold text-amber-800">Demo campus dataset</p>
               <p className="mt-0.5 text-[11px] text-amber-700">
-                These models are trained on the seeded demo campus data (Rishihood University: 2,500 residential students + 200 staff, 30 days of meals and the full menu rotation). They will retrain
-                automatically as real campus data replaces it — every model row records its data source so demo and live metrics
-                are never mixed up. Metrics shown are from a held-out, time-ordered test split; they are honest estimates, not
-                guarantees.
+                These models use synthetic demonstration records. Retraining is a manual action. The current data model does not separate real and demo records, so do not interpret these metrics as verified campus performance. Older models require retraining after feature changes.
               </p>
             </div>
           </CardBody>
@@ -120,6 +111,7 @@ export default async function ModelsPage({
               </Card>
             );
           }
+          const compatible = JSON.stringify(JSON.parse(row.featureNames)) === JSON.stringify(kind === "DEMAND" ? DEMAND_FEATURES : WASTE_FEATURES);
           const metrics = JSON.parse(row.metrics) as RegressionMetrics;
           const model = JSON.parse(row.artifact) as AnyModel;
           const importance = importanceOf(model);
@@ -138,7 +130,7 @@ export default async function ModelsPage({
                 </div>
                 <div className="flex flex-col items-end gap-1">
                   <Badge variant={row.dataSource === "demo" ? "warning" : "success"}>{row.dataSource} data</Badge>
-                  <Badge variant="brand">{row.algorithm}</Badge>
+                  <Badge variant={compatible ? "brand" : "warning"}>{compatible ? row.algorithm : "Retraining required"}</Badge>
                 </div>
               </CardHeader>
               <CardBody className="pt-3">
@@ -211,7 +203,7 @@ export default async function ModelsPage({
       {/* Learning loop */}
       <Card className="mt-6">
         <CardHeader>
-          <CardTitle>Continuous learning — prediction → actual → error</CardTitle>
+          <CardTitle>Recorded predictions and actuals</CardTitle>
           <Badge variant="info">{predictions.filter((p) => p.actual != null).length} scored predictions</Badge>
         </CardHeader>
         <div className="mt-3">
@@ -347,7 +339,7 @@ export default async function ModelsPage({
             </li>
             <li>
               <strong>Evaluation uses a time-ordered hold-out split</strong> (not a random shuffle) so metrics reflect real
-              forecasting conditions. Metrics are MAE, RMSE, R² and MAPE.
+              forecasting conditions only approximately. Metrics are MAE, RMSE, R² and MAPE; demo metrics are not evidence of real-world accuracy.
             </li>
             <li>
               <strong>Every prediction is persisted</strong> with its features, predicted value, actual value, error, model

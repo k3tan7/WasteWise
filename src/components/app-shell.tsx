@@ -70,7 +70,7 @@ export function AppShell({
             <button
               type="submit"
               className="rounded-md p-1.5 text-ink-400 transition-colors hover:bg-ink-100 hover:text-ink-700"
-              title="Sign out"
+              title="Sign out" aria-label="Sign out"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -93,6 +93,7 @@ export function AppShell({
           <div className="absolute inset-0 bg-ink-900/40" onClick={() => setOpen(false)} />
           <aside className="absolute left-0 top-0 h-full w-64 bg-white shadow-xl">
             <button
+              aria-label="Close navigation"
               className="absolute right-2 top-2 rounded-md p-1.5 text-ink-400 hover:bg-ink-100"
               onClick={() => setOpen(false)}
             >
@@ -106,9 +107,9 @@ export function AppShell({
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-ink-200 bg-white/80 px-4 shadow-[0_1px_2px_rgba(16,24,20,0.04)] backdrop-blur-md sm:px-6">
           <button
+            aria-label="Open navigation" aria-expanded={open}
             className="rounded-md p-1.5 text-ink-500 hover:bg-ink-100 lg:hidden"
             onClick={() => setOpen(true)}
-            aria-label="Open navigation"
           >
             <MenuIcon className="h-5 w-5" />
           </button>
@@ -125,7 +126,7 @@ export function AppShell({
           <Link
             href="/alerts"
             className="relative rounded-md p-2 text-ink-500 transition-colors hover:bg-ink-100 hover:text-ink-800"
-            title="Alerts"
+            title="Alerts" aria-label={`Alerts${unread ? `, ${unread} unread` : ""}`}
           >
             <Bell className="h-4 w-4" />
             {unread > 0 && (
@@ -135,7 +136,7 @@ export function AppShell({
             )}
           </Link>
         </header>
-        <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+        <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8"><div className="mx-auto w-full max-w-[1600px]">{children}</div></main>
       </div>
     </div>
   );

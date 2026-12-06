@@ -23,8 +23,6 @@ export const DEMAND_FEATURES = [
   "consumed_mean_7",
   "participation_trend",
   "menu_dish_count",
-  "menu_avg_waste_pct",
-  "dish_popularity",
 ] as const;
 
 export const WASTE_FEATURES = [
@@ -40,7 +38,6 @@ export const WASTE_FEATURES = [
   "hist_waste_14",
   "daily_waste_7",
   "waste_per_meal",
-  "menu_avg_waste_pct",
   "day_of_week",
   "is_weekend",
   "is_breakfast",
@@ -94,11 +91,6 @@ export function computeDemandFeatures(ctx: DemandFeatureContext): number[] {
 
   const dow = ctx.date.getDay();
   const mealOneHot = oneHotMeal(ctx.mealType);
-  const dishPopularity =
-    ctx.menuDishes.length && ctx.enrolled > 0
-      ? mean(ctx.menuDishes.map((d) => d.historicalConsumption)) / ctx.enrolled
-      : 0;
-  const menuWaste = ctx.menuDishes.length ? mean(ctx.menuDishes.map((d) => d.historicalWastePct)) : 0;
 
   return [
     ctx.attendance,
@@ -111,8 +103,6 @@ export function computeDemandFeatures(ctx: DemandFeatureContext): number[] {
     consumedMean7,
     trend,
     ctx.menuDishes.length,
-    menuWaste,
-    dishPopularity,
   ];
 }
 
@@ -162,7 +152,6 @@ export function computeWasteFeatures(ctx: WasteFeatureContext): number[] {
     hist14,
     dailyMean,
     hist7 / Math.max(1, ctx.predictedDemand),
-    ctx.menuDishes.length ? mean(ctx.menuDishes.map((d) => d.historicalWastePct)) : 0,
     dow,
     dow === 0 || dow === 6 ? 1 : 0,
     ...mealOneHot,

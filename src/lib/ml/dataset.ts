@@ -48,13 +48,13 @@ export async function buildDemandDataset(): Promise<Dataset> {
           attendance: m.expectedStudents,
           enrolled,
           menuDishes: dishesOf(m.menu),
-          history,
+          history: history.filter((h) => startOfDay(h.date).getTime() < startOfDay(m.date).getTime()),
         })
       );
       y.push(m.actualConsumption);
       meta.push({ date: toISODate(m.date), mealType: m.mealType });
     }
-    history.push({
+    if (m.actualConsumption != null) history.push({
       date: m.date,
       mealType: m.mealType,
       consumed: m.actualConsumption ?? 0,
@@ -86,13 +86,13 @@ export async function buildWasteDataset(): Promise<Dataset> {
           actualConsumption: m.actualConsumption ?? 0,
           attendance: m.expectedStudents,
           menuDishes: dishesOf(m.menu),
-          history,
+          history: history.filter((h) => startOfDay(h.date).getTime() < startOfDay(m.date).getTime()),
         })
       );
       y.push(m.totalWasteKg);
       meta.push({ date: toISODate(m.date), mealType: m.mealType });
     }
-    history.push({
+    if (m.totalWasteKg != null) history.push({
       date: m.date,
       mealType: m.mealType,
       consumed: m.actualConsumption ?? 0,
@@ -111,7 +111,7 @@ export async function demandFeatureRow(date: Date, mealType: string): Promise<nu
     getSettings(),
     prisma.student.count({ where: { active: true } }),
     prisma.attendance.count({ where: { date: day, present: true } }),
-    prisma.meal.findMany({ where: { date: { lt: day } }, orderBy: [{ date: "asc" }, { mealType: "asc" }] }),
+    prisma.meal.findMany({ where: { date: { lt: day }, actualConsumption: { not: null } }, orderBy: [{ date: "asc" }, { mealType: "asc" }] }),
     prisma.menu.findUnique({ where: { date_mealType: { date: day, mealType } }, include: { items: { include: { dish: true } } } }),
   ]);
 
@@ -152,7 +152,7 @@ export async function wasteFeatureRow(
 ): Promise<number[] | null> {
   const day = startOfDay(date);
   const [priorMeals, menu, meal] = await Promise.all([
-    prisma.meal.findMany({ where: { date: { lt: day } }, orderBy: [{ date: "asc" }, { mealType: "asc" }] }),
+    prisma.meal.findMany({ where: { date: { lt: day }, totalWasteKg: { not: null } }, orderBy: [{ date: "asc" }, { mealType: "asc" }] }),
     prisma.menu.findUnique({ where: { date_mealType: { date: day, mealType } }, include: { items: { include: { dish: true } } } }),
     prisma.meal.findUnique({ where: { date_mealType: { date: day, mealType } } }),
   ]);

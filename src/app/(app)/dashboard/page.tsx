@@ -134,7 +134,7 @@ export default async function DashboardPage() {
   const rec7Series = series30.slice(-7);
   const recent7 = rec7Series.reduce((a, d) => a + d.total, 0);
   const recent7Reject = rec7Series.reduce((a, d) => a + d.reject, 0);
-  const diversion7Pct = recent7 > 0 ? Math.round(((recent7 - recent7Reject) / recent7) * 100) : 97;
+  const diversion7Pct = recent7 > 0 ? Math.round(((recent7 - recent7Reject) / recent7) * 100) : 0;
   const prior7 = series30.slice(-14, -7).reduce((a, d) => a + d.total, 0);
   const insights = buildInsights({
     meals: meals.map((m) => ({
@@ -158,7 +158,7 @@ export default async function DashboardPage() {
       .filter((r) => r.breaching && r.recommendedQty > 0)
       .map((r) => ({ name: r.name, onHand: r.currentStock, unit: r.unit, minStock: r.safetyStock, required: r.requiredQty })),
     weekly: { recent: recent7, prior: prior7, days: 7 },
-    demandAccuracy: accuracy14.accuracy,
+    demandAccuracy: accuracy14.wape == null ? -1 : accuracy14.accuracy,
     topAnomaly: openAnomaly
       ? { mealType: openAnomaly.mealType, variancePct: openAnomaly.variancePct, summary: openAnomaly.summary ?? "" }
       : undefined,
@@ -440,7 +440,7 @@ export default async function DashboardPage() {
           <CardHeader>
             <CardTitle>Predicted vs actual demand (last 14 days)</CardTitle>
             <Badge variant={accuracy14.accuracy >= 90 ? "success" : "warning"}>
-              {accuracy14.accuracy.toFixed(1)}% accuracy
+              {accuracy14.wape == null ? "No scored forecasts" : `${accuracy14.wape.toFixed(1)}% WAPE`}
             </Badge>
           </CardHeader>
           <CardBody className="pt-3">

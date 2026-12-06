@@ -153,17 +153,19 @@ export async function getDemandAccuracy(days: number, end: Date = new Date(), me
     mealType: r.mealType,
     predicted: r.predictedConsumption,
     actual: r.actualConsumption ?? 0,
-    error: r.error ?? 0,
-    absErrorPct:
-      r.predictedConsumption > 0
-        ? Math.abs(((r.actualConsumption ?? 0) - r.predictedConsumption) / r.predictedConsumption) * 100
-        : 0,
+    error: (r.actualConsumption ?? 0) - r.predictedConsumption,
+    absErrorPct: r.actualConsumption ? Math.abs((r.actualConsumption - r.predictedConsumption) / r.actualConsumption) * 100 : null,
     confidence: r.confidence,
   }));
-  const mape = withActual.length ? mean(withActual.map((r) => r.absErrorPct)) : 0;
+  const totalActual = withActual.reduce((sum, r) => sum + Math.abs(r.actual), 0);
+  const totalError = withActual.reduce((sum, r) => sum + Math.abs(r.error), 0);
+  const wape = totalActual > 0 ? totalError / totalActual * 100 : null;
+  const percentages = withActual.flatMap((r) => r.absErrorPct == null ? [] : [r.absErrorPct]);
+  const mape = percentages.length ? mean(percentages) : 0;
   const mae = withActual.length ? mean(withActual.map((r) => Math.abs(r.error))) : 0;
   const bias = withActual.length ? mean(withActual.map((r) => r.error)) : 0;
-  return { rows: withActual, mape, mae, bias, accuracy: Math.max(0, 100 - mape), count: withActual.length };
+  return { rows: withActual, wape, mape, mae, bias, accuracy: wape == null ? 0 : Math.max(0, 100 - wape), count: withActual.length };
+
 }
 
 export async function getWastePredictionAccuracy(days: number, end: Date = new Date()) {

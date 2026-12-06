@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { X } from "lucide-react";
 import { buttonClass } from "@/components/ui";
@@ -26,40 +26,35 @@ export function Modal({
   variant?: string;
   size?: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const descriptionId = useId();
   return (
     <>
-      <button type="button" className={buttonClass(variant, size)} onClick={() => setOpen(true)}>
+      <button type="button" className={buttonClass(variant, size)} onClick={() => dialogRef.current?.showModal()}>
         {trigger}
       </button>
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:items-center">
-          <div className="absolute inset-0 bg-ink-900/40 backdrop-blur-[2px]" onClick={() => setOpen(false)} />
-          <div
-            className={cn(
-              "ww-enter relative my-8 w-full rounded-2xl border border-ink-200 bg-white shadow-xl",
-              wide ? "max-w-3xl" : "max-w-lg"
-            )}
-          >
-            <div className="flex items-start justify-between gap-4 border-b border-ink-100 px-5 py-4">
-              <div>
-                <h3 className="text-sm font-semibold text-ink-900">{title}</h3>
-                {description && <p className="mt-0.5 text-xs text-ink-500">{description}</p>}
-              </div>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="rounded-md p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-700"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="px-5 py-4" onSubmitCapture={() => setTimeout(() => setOpen(false), 50)}>
-              {children}
-            </div>
+      <dialog
+        ref={dialogRef}
+        aria-labelledby={titleId}
+        aria-describedby={description ? descriptionId : undefined}
+        className={cn(
+          "m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl border border-ink-200 bg-white p-0 text-left shadow-xl backdrop:bg-ink-900/50",
+          wide ? "max-w-3xl" : "max-w-lg"
+        )}
+      >
+        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-ink-100 bg-white px-5 py-4 sm:px-6">
+          <div className="min-w-0">
+            <h3 id={titleId} className="text-base font-semibold text-ink-900">{title}</h3>
+            {description && <p id={descriptionId} className="mt-1 text-sm leading-relaxed text-ink-500">{description}</p>}
           </div>
+          <button type="button" aria-label="Close dialog" onClick={() => dialogRef.current?.close()}
+            className="rounded-md p-2 text-ink-400 hover:bg-ink-100 hover:text-ink-700 focus-visible:outline-2 focus-visible:outline-brand-500">
+            <X className="h-4 w-4" />
+          </button>
         </div>
-      )}
+        <div className="px-5 py-5 sm:px-6">{children}</div>
+      </dialog>
     </>
   );
 }
@@ -126,8 +121,9 @@ export function Flash({ error, ok }: { error?: string; ok?: string }) {
   if (!error && !ok) return null;
   return (
     <div
+      role={error ? "alert" : "status"}
       className={cn(
-        "mb-5 rounded-xl border px-4 py-3 text-xs",
+        "mb-5 rounded-xl border px-4 py-3 text-sm",
         error ? "border-red-200 bg-red-50 text-red-700" : "border-brand-200 bg-brand-50 text-brand-800"
       )}
     >

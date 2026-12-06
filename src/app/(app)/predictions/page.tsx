@@ -76,7 +76,7 @@ export default async function PredictionsPage({
     <div>
       <PageHeader
         title="Demand prediction"
-        description="A deterministic weighted-history model forecasts diners per meal using attendance, day-of-week, trends, menu and events. Every prediction is stored and scored against actuals."
+        description="Estimate diners for each meal using the active regression model or a weighted-history fallback. Save a forecast before the meal to compare it with actual attendance."
         actions={
           <>
             <form className="flex items-center gap-2">
@@ -99,7 +99,7 @@ export default async function PredictionsPage({
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Predicted total diners" value={num(totalPredicted)} hint="all meals" />
         <Stat label="Recommended preparation" value={num(totalRecommended)} tone="brand" />
-        <Stat label="Forecast accuracy (14d)" value={`${accuracy14.accuracy.toFixed(1)}%`} tone={accuracy14.accuracy >= 90 ? "brand" : "warning"} />
+        <Stat label="Forecast error (14d)" value={accuracy14.wape == null ? "—" : `${accuracy14.wape.toFixed(1)}%`} hint="Weighted absolute percentage error" />
         <Stat label="Mean abs error (14d)" value={num(accuracy14.mae)} hint={`${accuracy14.count} scored meals`} />
       </div>
 
@@ -144,7 +144,7 @@ export default async function PredictionsPage({
 
                 <div className="mt-3">
                   <div className="mb-1 flex justify-between text-[10px] text-ink-400">
-                    <span>Confidence</span>
+                    <span>Model confidence indicator (uncalibrated)</span>
                     <span>{f.factors.length ? "model factors below" : "stored prediction"}</span>
                   </div>
                   <ProgressBar value={f.confidence * 100} tone={f.confidence >= 0.85 ? "brand" : "warning"} />
@@ -157,7 +157,7 @@ export default async function PredictionsPage({
                       {error > 0 ? "+" : ""}
                       {num(error)} diners
                     </span>{" "}
-                    ({f.predicted > 0 ? ((error / f.predicted) * 100).toFixed(1) : "0"}%). The actual has been stored to improve
+                    ({actual ? ((error / actual) * 100).toFixed(1) + "%" : "percentage unavailable"}). The actual has been stored to improve
                     future forecasts.
                   </p>
                 )}
@@ -223,7 +223,7 @@ export default async function PredictionsPage({
       <Card className="mt-6">
         <CardHeader>
           <CardTitle>Learning loop — recent scored predictions</CardTitle>
-          <Badge variant={accuracy30.accuracy >= 90 ? "success" : "warning"}>30-day accuracy {accuracy30.accuracy.toFixed(1)}%</Badge>
+          <Badge variant="info">30-day WAPE {accuracy30.wape == null ? "—" : `${accuracy30.wape.toFixed(1)}%`}</Badge>
         </CardHeader>
         <div className="mt-3">
           <Table>
@@ -249,7 +249,7 @@ export default async function PredictionsPage({
                     {r.error > 0 ? "+" : ""}
                     {num(r.error)}
                   </Td>
-                  <Td className="text-right tabular-nums">{r.absErrorPct.toFixed(1)}%</Td>
+                  <Td className="text-right tabular-nums">{r.absErrorPct == null ? "—" : `${r.absErrorPct.toFixed(1)}%`}</Td>
                   <Td className="text-right tabular-nums">{(r.confidence * 100).toFixed(0)}%</Td>
                 </Tr>
               ))}
@@ -259,9 +259,7 @@ export default async function PredictionsPage({
         <CardBody className="pt-0">
           <p className="flex items-start gap-2 text-[11px] text-ink-500">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            Predictions are statistical estimates, not guarantees. Accuracy is the mean absolute percentage error between
-            predicted and actual consumption. The model is designed to be replaced by a trained ML model later — each prediction
-            stores its model name and inputs.
+            Forecasts are estimates, not guarantees. WAPE is total absolute error divided by total actual diners; it is unavailable when actual demand totals zero. Historical demo results may include retrospective predictions.
           </p>
         </CardBody>
       </Card>
@@ -269,7 +267,7 @@ export default async function PredictionsPage({
       <div className="mt-4 flex items-center gap-2 text-[11px] text-ink-400">
         <TrendingUp className="h-3.5 w-3.5" />
         Mean bias over 30 days: {accuracy30.bias > 0 ? "+" : ""}
-        {num(accuracy30.bias)} diners ({accuracy30.bias > 0 ? "under-forecasting" : "over-forecasting"} on average).
+        {num(accuracy30.bias)} diners ({accuracy30.bias === 0 ? "no average bias" : accuracy30.bias > 0 ? "under-forecasting" : "over-forecasting"} on average).
       </div>
     </div>
   );

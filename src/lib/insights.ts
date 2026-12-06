@@ -151,7 +151,7 @@ export function buildInsights(ctx: InsightContext): Insight[] {
         severity: dev > 0 ? "warning" : "positive",
         title: `Total waste ${dev > 0 ? "increased" : "decreased"} ${Math.abs(dev).toFixed(0)}% week over week`,
         what: `Last ${ctx.weekly.days} days totalled ${ctx.weekly.recent.toFixed(0)} kg vs ${ctx.weekly.prior.toFixed(0)} kg the ${ctx.weekly.days} days before.`,
-        why: dev > 0 ? "Higher waste was driven by preparation and menu mix." : "Tighter preparation control reduced waste.",
+        why: "The difference is based on recorded totals; the underlying cause has not been established.",
         action: dev > 0 ? "Investigate the highest-variance meals in Waste Analytics." : "Continue the current preparation discipline.",
         href: "/waste/analytics",
       });
@@ -159,13 +159,13 @@ export function buildInsights(ctx: InsightContext): Insight[] {
   }
 
   // 7. Forecast accuracy
-  out.push({
+  if (ctx.demandAccuracy >= 0) out.push({
     id: "accuracy",
     severity: ctx.demandAccuracy >= 90 ? "positive" : "info",
     title: `Demand forecast accuracy is ${ctx.demandAccuracy.toFixed(1)}%`,
     what: `Across recent meals the predictions were within ${(100 - ctx.demandAccuracy).toFixed(1)}% of actual consumption on average.`,
-    why: "Accuracy is the mean absolute percentage error between predicted and actual consumption.",
-    action: ctx.demandAccuracy < 90 ? "More attendance history will improve the accuracy of the demand engine." : "Forecasts are reliable enough to drive preparation planning.",
+    why: "This indicator is 100% minus weighted absolute percentage error, capped at zero.",
+    action: "Review forecast errors and actual attendance before approving preparation quantities.",
     href: "/predictions",
   });
 
