@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 export function Card({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
-      className={cn("rounded-2xl border border-ink-200 bg-white shadow-card", className)}
+      className={cn("rounded-2xl border border-ink-200/90 bg-white shadow-[0_2px_12px_rgba(32,52,38,0.025)]", className)}
       {...props}
     />
   );
@@ -50,8 +50,8 @@ export function PageHeader({
   return (
     <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight text-ink-900 sm:text-2xl">{title}</h1>
-        {description && <p className="mt-1 max-w-2xl text-sm text-ink-500">{description}</p>}
+        <h1 className="text-2xl font-semibold tracking-[-0.035em] text-ink-900 sm:text-3xl">{title}</h1>
+        {description && <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-500">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -292,13 +292,13 @@ export function Stat({
     danger: "text-red-600",
   };
   return (
-    <Card className={cn("relative flex flex-col overflow-hidden p-4", className)}>
+    <Card className={cn("relative flex flex-col overflow-hidden p-5", className)}>
       {/* Tone accent so the KPI grid reads as distinct cards instead of a flat
           white field. */}
-      <span aria-hidden className={cn("absolute inset-x-0 top-0 h-[3px]", statAccent[tone])} />
-      <p className="text-[11px] font-medium uppercase tracking-wide text-ink-500">{label}</p>
-      <div className="mt-1.5 flex items-baseline gap-1">
-        <span className={cn("text-2xl font-semibold tabular-nums tracking-tight", tones[tone])}>{value}</span>
+      <span aria-hidden className={cn("absolute left-5 top-5 h-1.5 w-1.5 rounded-full", statAccent[tone])} />
+      <p className="pl-3 text-[11px] font-medium uppercase tracking-[0.1em] text-ink-500">{label}</p>
+      <div className="mt-4 flex items-baseline gap-1">
+        <span className={cn("text-3xl font-semibold tabular-nums tracking-[-0.04em]", tones[tone])}>{value}</span>
         {unit && <span className="text-xs text-ink-400">{unit}</span>}
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">

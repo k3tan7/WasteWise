@@ -4,28 +4,28 @@
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 
-  /* Sustainability-forward brand green */
-  --color-brand-50: #f0fdf4;
-  --color-brand-100: #dcfce7;
-  --color-brand-200: #bbf7d0;
-  --color-brand-300: #86efac;
-  --color-brand-400: #4ade80;
-  --color-brand-500: #22c55e;
-  --color-brand-600: #16a34a;
-  --color-brand-700: #15803d;
-  --color-brand-800: #166534;
-  --color-brand-900: #14532d;
+  /* A restrained palette for long working sessions. */
+  --color-brand-50: #f0f5ef;
+  --color-brand-100: #e2ede1;
+  --color-brand-200: #c8dac8;
+  --color-brand-300: #a7c3a7;
+  --color-brand-400: #7ca47f;
+  --color-brand-500: #58845e;
+  --color-brand-600: #365f40;
+  --color-brand-700: #294d34;
+  --color-brand-800: #203e2a;
+  --color-brand-900: #183323;
 
-  --color-ink-50: #f8faf9;
-  --color-ink-100: #f1f4f2;
-  --color-ink-200: #e3e8e5;
-  --color-ink-300: #cdd5d0;
-  --color-ink-400: #9aa6a0;
-  --color-ink-500: #6b7772;
-  --color-ink-600: #4b5652;
-  --color-ink-700: #343d3a;
-  --color-ink-800: #1f2724;
-  --color-ink-900: #121816;
+  --color-ink-50: #f7f8f5;
+  --color-ink-100: #eff1ed;
+  --color-ink-200: #e2e6df;
+  --color-ink-300: #cfd6cd;
+  --color-ink-400: #929d93;
+  --color-ink-500: #6d796f;
+  --color-ink-600: #536056;
+  --color-ink-700: #39473d;
+  --color-ink-800: #27352b;
+  --color-ink-900: #19271e;
 
   --radius-card: 1rem;
 
@@ -39,7 +39,7 @@
 :root {
   /* Tinted canvas: cards are pure white, so the page must be visibly darker for
      the card boundaries to read at all. */
-  --background: #edf1ef;
+  --background: #f6f7f3;
   --foreground: var(--color-ink-900);
 }
 
@@ -57,9 +57,7 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   background-color: var(--background);
-  background-image: radial-gradient(70rem 26rem at 50% -12rem, rgba(22, 163, 74, 0.09), transparent 70%);
-  background-repeat: no-repeat;
-  background-attachment: fixed;
+
 }
 
 /* Slim, unobtrusive scrollbars */
@@ -171,4 +169,8 @@ body {
   body {
     background: #fff;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
 }
