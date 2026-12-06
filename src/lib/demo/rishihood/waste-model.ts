@@ -41,10 +41,10 @@ const CATEGORY_FACTOR: Record<DishCategory, number> = {
 /**
  * Base plate-waste rate before factors, in percent of the portion served.
  * Calibrated alongside multi-option category uptake so that daily campus
- * food waste averages ~75–85 kg (plate ~52 kg + unserved ~15 kg + kitchen ~11 kg)
- * and total waste including recyclables & rejects stays ~80–100 kg/day.
+ * plate waste is approximately 80–100 kg/day; kitchen and unserved waste
+ * are separate streams. This is synthetic data, not a measured result.
  */
-const BASE_WASTE_PCT = 0.96;
+const BASE_WASTE_PCT = 1.75;
 
 /**
  * Pool uptake: share of diners in a meal who take at least one dish from this

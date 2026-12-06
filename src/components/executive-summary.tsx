@@ -233,7 +233,7 @@ export function CampusExecutiveSummary({
             <strong className="font-bold">{num(totalMealsCooked)} meals</strong> and students ate{" "}
             <strong className="font-bold">{num(totalMealsEaten)} meals</strong>, generating{" "}
             <strong className="font-bold text-amber-800">{kg(foodWasteKg, 1)}</strong> of food waste —{" "}
-            <strong className="font-bold text-emerald-800">{wasteReductionPct}% less waste</strong> than our pre-platform baseline.
+            <strong className="font-bold text-emerald-800">{wasteReductionPct}% less waste</strong> than the configured illustrative baseline; this is not verified savings.
           </p>
         </div>
 
@@ -292,7 +292,7 @@ export function CampusExecutiveSummary({
               </span>
             </div>
             <p className="mt-2 text-3xl font-extrabold tracking-tight tabular-nums text-emerald-700">
-              {wasteReductionPct}% Less
+              {wasteReductionPct}% vs assumed baseline
             </p>
             <p className="mt-1 text-xs text-emerald-800/80">
               {diversionPct}% diverted to compost &amp; recycling

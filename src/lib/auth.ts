@@ -18,9 +18,11 @@ export type SessionUser = {
 const FALLBACK_AUTH_SECRET = "wastewise-production-demo-secret-key-32chars-secure";
 
 function secretKey() {
-  const secret = process.env.AUTH_SECRET && process.env.AUTH_SECRET.length >= 16
-    ? process.env.AUTH_SECRET
-    : FALLBACK_AUTH_SECRET;
+  const configured = process.env.AUTH_SECRET;
+  if (process.env.NODE_ENV === "production" && (!configured || configured.length < 32)) {
+    throw new Error("AUTH_SECRET must contain at least 32 characters in production.");
+  }
+  const secret = configured && configured.length >= 16 ? configured : FALLBACK_AUTH_SECRET;
   return new TextEncoder().encode(secret);
 }
 
@@ -66,12 +68,9 @@ export async function getSession(): Promise<SessionUser | null> {
   try {
     const { payload } = await jwtVerify(token, secretKey());
     if (!payload.sub || !payload.role) return null;
-    return {
-      id: payload.sub as string,
-      email: payload.email as string,
-      name: payload.name as string,
-      role: payload.role as Role,
-    };
+    const user = await prisma.user.findUnique({ where: { id: payload.sub } });
+    if (!user?.active) return null;
+    return { id: user.id, email: user.email, name: user.name, role: user.role as Role };
   } catch {
     return null;
   }

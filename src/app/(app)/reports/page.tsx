@@ -54,10 +54,10 @@ export default async function ReportsPage({
         <Stat label="Food prepared" value={num(report.mealsPrepared)} hint="servings" />
         <Stat label="Food waste" value={num(report.foodWasteKg, 1)} unit="kg" tone="warning" />
         <Stat
-          label="Waste vs baseline"
+          label="Waste vs assumed baseline"
           value={`${positive ? "" : "+"}${(-report.wasteReductionPct).toFixed(1)}%`}
           tone={positive ? "brand" : "danger"}
-          hint={`vs ${num(report.baselineExpectedKg)} kg baseline (${report.recordedDays} d)`}
+          hint={`vs ${num(report.baselineExpectedKg)} kg assumed baseline (${report.recordedDays} d)`}
         />
         <Stat label="Diversion rate" value={`${report.diversionRatePct.toFixed(1)}%`} />
       </div>
@@ -68,7 +68,7 @@ export default async function ReportsPage({
             <CardTitle>Executive summary</CardTitle>
             <Badge variant={positive ? "success" : "danger"}>
               {positive ? <TrendingDown className="h-3 w-3" /> : <TrendingUp className="h-3 w-3" />}
-              {positive ? "reduction" : "increase"} vs baseline
+              {positive ? "reduction" : "increase"} vs assumed baseline
             </Badge>
           </CardHeader>
           <CardBody className="pt-3">
@@ -80,7 +80,7 @@ export default async function ReportsPage({
               <strong>
                 {Math.abs(report.wasteReductionPct)}% {positive ? "below" : "above"}
               </strong>{" "}
-              the {num(report.baselineExpectedKg)} kg baseline for the month. {num(report.wasteDivertedKg, 1)} kg of waste was
+              the {num(report.baselineExpectedKg)} kg assumed baseline for the month. {num(report.wasteDivertedKg, 1)} kg of waste was
               diverted from disposal, and treatment produced <strong>{num(report.compostKg)} kg of compost</strong> plus{" "}
               <strong>{num(report.biogasM3)} m³ of biogas</strong>.
             </p>

@@ -99,6 +99,7 @@ export async function convertToOrder(fd: FormData) {
   const rec = await prisma.purchaseRecommendation.findUnique({ where: { id }, include: { ingredient: true } });
   if (!rec) fail(path, "Recommendation not found.");
   if (rec!.purchaseOrderId) fail(path, "A purchase order already exists for this recommendation.");
+  if (!["APPROVED", "MODIFIED"].includes(rec!.status)) fail(path, "Approve the recommendation before creating an order.");
 
   const quantity = rec!.finalQty ?? rec!.recommendedQty;
   if (quantity <= 0) fail(path, "Nothing to order.");
@@ -135,26 +136,38 @@ export async function updateOrderStatus(fd: FormData) {
   if (!order) fail(path, "Purchase order not found.");
 
   if (action === "receive") {
+    if (order!.status !== "ORDERED") fail(path, "Only an ordered purchase can be received.");
     const receivedQty = toNumber(str(fd, "receivedQty"), order!.quantity);
-    const inventory = await prisma.inventoryItem.findUnique({ where: { ingredientId: order!.ingredientId } });
-    const current = inventory?.quantity ?? 0;
-    const next = current + receivedQty;
-    await prisma.$transaction([
-      prisma.inventoryItem.upsert({
-        where: { ingredientId: order!.ingredientId },
-        update: { quantity: next, lastRestockedAt: new Date() },
-        create: { ingredientId: order!.ingredientId, quantity: next, lastRestockedAt: new Date() },
-      }),
-      prisma.inventoryTransaction.create({
-        data: { ingredientId: order!.ingredientId, type: "RECEIPT", quantity: receivedQty, balanceAfter: next, note: `Received ${order!.code}`, refType: "PO", refId: order!.id },
-      }),
-      prisma.purchaseOrder.update({ where: { id }, data: { status: "RECEIVED", receivedQty, receivedAt: new Date() } }),
-    ]);
+    if (!Number.isFinite(receivedQty) || receivedQty <= 0 || receivedQty > order!.quantity) fail(path, "Received quantity must be positive and no greater than the ordered quantity.");
+    try {
+      await prisma.$transaction(async (tx) => {
+        const claimed = await tx.purchaseOrder.updateMany({
+          where: { id, status: "ORDERED" },
+          data: { status: "RECEIVED", receivedQty, receivedAt: new Date() },
+        });
+        if (claimed.count !== 1) throw new Error("ORDER_ALREADY_PROCESSED");
+        const inventory = await tx.inventoryItem.findUnique({ where: { ingredientId: order!.ingredientId } });
+        const next = (inventory?.quantity ?? 0) + receivedQty;
+        await tx.inventoryItem.upsert({
+          where: { ingredientId: order!.ingredientId },
+          update: { quantity: next, lastRestockedAt: new Date() },
+          create: { ingredientId: order!.ingredientId, quantity: next, lastRestockedAt: new Date() },
+        });
+        await tx.inventoryTransaction.create({
+          data: { ingredientId: order!.ingredientId, type: "RECEIPT", quantity: receivedQty, balanceAfter: next, note: `Received ${order!.code}`, refType: "PO", refId: order!.id },
+        });
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message === "ORDER_ALREADY_PROCESSED") fail(path, "This order has already been processed.");
+      fail(path, "Could not receive the order. Please try again.");
+    }
+
     refresh();
     success(path, `Received ${receivedQty} on order ${order!.code}. Stock updated.`);
   }
 
   if (action === "cancel") {
+    if (order!.status !== "ORDERED") fail(path, "Only an ordered purchase can be cancelled.");
     await prisma.purchaseOrder.update({ where: { id }, data: { status: "CANCELLED" } });
     refresh();
     success(path, `Order ${order!.code} cancelled.`);

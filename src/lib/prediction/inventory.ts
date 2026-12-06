@@ -75,7 +75,7 @@ export function planPurchases(
   const required = computeRequirements(meals);
 
   const rows: PurchaseRecommendationRow[] = stocks.map((s) => {
-    const requiredQty = Math.round(required[s.ingredientId] ?? 0);
+    const requiredQty = Math.ceil((required[s.ingredientId] ?? 0) * 100) / 100;
     const usable = Math.max(0, s.onHand - (s.expiringSoon ?? 0));
     const incoming = incomingByIngredient[s.ingredientId] ?? 0;
     const safetyStock = s.minStock;

@@ -1,0 +1,19 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { computeRequirements, planPurchases } from "../src/lib/prediction/inventory";
+import { reductionVsBaseline } from "../src/lib/analytics";
+
+test("ingredient requirements preserve fractional quantities", () => {
+  assert.deepEqual(computeRequirements([{ mealType: "LUNCH", dateISO: "2026-12-07", consumers: 3, ingredientUsage: { rice: 0.15 } }]), { rice: 0.44999999999999996 });
+});
+
+test("purchase plan accounts for stock, safety and incoming orders", () => {
+  const stock = { ingredientId: "rice", name: "Rice", unit: "kg", minStock: 2, maxStock: 100, onHand: 4, costPerUnit: 1 };
+  const meals = [{ mealType: "LUNCH", dateISO: "2026-12-07", consumers: 10, ingredientUsage: { rice: 0.55 } }];
+  assert.equal(planPurchases(meals, [stock], { rice: 1 }).rows[0].recommendedQty, 3);
+  assert.equal(planPurchases(meals, [{ ...stock, onHand: 20 }]).rows[0].recommendedQty, 0);
+});
+
+test("baseline comparison handles a zero baseline", () => {
+  assert.equal(reductionVsBaseline([10], 0, 1).reductionPct, 0);
+});

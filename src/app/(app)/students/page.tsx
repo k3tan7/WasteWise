@@ -62,12 +62,7 @@ function StudentFormFields({ student }: { student?: Record<string, unknown> }) {
           <option value="DAY_SCHOLAR">Day Scholar / Staff</option>
         </Select>
       </Field>
-      <Field label="Assigned Dining Hall">
-        <Select name="hostel" defaultValue={(student?.hostel as string) ?? "Pushpa Devi Dining"}>
-          <option value="Pushpa Devi Dining">Pushpa Devi Dining (Primary · 3×)</option>
-          <option value="Main Dining">Main Dining</option>
-        </Select>
-      </Field>
+      <p className="col-span-2 text-sm text-muted-foreground">Students may choose either dining hall for each meal. Hall choice is not assigned to a student.</p>
       <Field label="Email (optional)" className="col-span-2">
         <Input name="email" type="email" defaultValue={(student?.email as string) ?? ""} />
       </Field>
@@ -118,7 +113,7 @@ export default async function StudentsPage({
     return `/students?${p.toString()}`;
   };
 
-  const importTemplate = "studentId,name,department,year,residence,diningHall,email";
+  const importTemplate = "studentId,name,department,year,residence,email";
 
   return (
     <div>
@@ -300,7 +295,7 @@ export default async function StudentsPage({
                         </Td>
                         <Td>
                           {s.residence === "HOSTEL" ? (
-                            <span>{s.hostel || "Campus Resident"}</span>
+                            <span>Campus Resident</span>
                           ) : (
                             <span>Day scholar</span>
                           )}

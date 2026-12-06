@@ -1,80 +1,12 @@
 # Deploying WasteWise
 
-WasteWise is pre-configured to run out-of-the-box on Vercel with zero required environment variables:
-- The bundled SQLite database (`prisma/dev.db`) is automatically traced and mounted to a writable copy in `/tmp/wastewise.db` per serverless instance.
-- A built-in fallback `AUTH_SECRET` is provided, so sign-in and session cookies work immediately without manual setup.
-- The committed demo database is pre-seeded with 30 days of campus operations up to the current date.
+This repository currently uses SQLite. Vercel can run it as a **temporary demo**, but its writable `/tmp` filesystem is isolated per instance and can be erased at any time. Records can disappear or differ between visitors. Do not use it for real student, inventory or operational data.
 
-## Optional Environment Variables
+1. Import the GitHub repository into Vercel and use the default Next.js build settings.
+2. Set `AUTH_SECRET` to a unique random string of at least 32 characters in the Vercel project environment. Generate one with `openssl rand -hex 32`. Redeploy after setting it.
+3. The bundled `prisma/dev.db` supplies a fixed historical demo snapshot. It may not reflect recent seed changes or today's date. In Settings, Reset demo data regenerates the snapshot on the current instance and **deletes all data on that instance**.
+4. The seeded accounts and credentials are public demo credentials; do not expose this deployment to sensitive data or treat it as a secure production system.
 
-If you wish to customize secrets, set these in **Vercel → Project → Settings → Environment Variables**:
+The application does not currently support PostgreSQL: changing the Prisma provider alone is insufficient because the database initialization explicitly uses SQLite. A production deployment needs a persistent database, migrations, secure account provisioning, per-meal dining-hall scans and further authorization and operational validation before use. Do not configure a PostgreSQL URL until that work is completed; the app now rejects incompatible URLs rather than silently discarding them.
 
-| Variable            | Required | Notes                                                        |
-| ------------------- | -------- | ------------------------------------------------------------ |
-| `AUTH_SECRET`       | optional | 32+ characters. Overrides the default session signing key.  |
-| `DATABASE_URL`      | optional | Defaults to the bundled SQLite DB (`file:./dev.db`).        |
-| `STATION_INGEST_KEY`| optional | Shared device key for `POST /api/station/ingest`.            |
-
-## The demo database on serverless
-
-The demo ships as SQLite (`prisma/dev.db`, committed to the repo). Serverless
-filesystems are read-only apart from `/tmp`, so `src/lib/db.ts` copies the
-bundled database into `/tmp` once per instance and points Prisma at the copy.
-`next.config.ts` traces `prisma/dev.db` into the deployment so the copy has a
-source.
-
-Trade-off: `/tmp` is per-instance and wiped when the instance is recycled, so
-records you add on the deployed demo can disappear. That is fine for a demo
-("Reset demo data" in Settings regenerates everything) but not for real use.
-
-### The demo data is fixed at seed time
-
-The committed database holds 30 days of history ending on the day it was last
-seeded — not on the day it is opened. Every "today" figure (the dashboard KPI
-tiles, *Today's meals*, the station totals) compares against the real current
-date, so a database seeded yesterday shows empty tiles and "No meals recorded
-for today yet".
-
-To bring it up to date, either:
-
-- Sign in as an admin and use **Settings → Reset demo data**, which regenerates
-the whole campus through today (on Vercel this writes to the `/tmp` copy), or
-- Re-seed locally and redeploy:
-
-  ```bash
-  npm run db:seed
-  ```
-
-This is a property of the seeded demo, not a bug in the charts: the history
-views stay fully populated regardless of when the database was generated.
-
-### Upgrading to a persistent database
-
-For durable data, move to a hosted Postgres (Neon, Supabase, Vercel Postgres):
-
-1. Create the database and copy its pooled connection string.
-2. In `prisma/schema.prisma` change `datasource db { provider = "sqlite" }` to
-   `provider = "postgresql"`.
-3. Set `DATABASE_URL` to the connection string in Vercel.
-4. Create the schema and load the demo data:
-
-   ```bash
-   npx prisma db push
-   npm run db:seed
-   ```
-
-The `/tmp` copy in `src/lib/db.ts` only runs for `file:` URLs, so it becomes a
-no-op once a Postgres URL is configured.
-
-## Deploy checklist
-
-```bash
-npm run typecheck
-npm run build
-```
-
-Then, on the deployed URL:
-
-1. `/login` loads and shows the demo accounts.
-2. Signing in with `admin@wastewise.demo / admin123` reaches `/dashboard`.
-3. `/dashboard` shows KPIs and the waste/demand charts.
+`STATION_INGEST_KEY` is needed only for the optional station ingest API. Hardware and ID-card integrations are not included.

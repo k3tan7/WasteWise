@@ -281,10 +281,10 @@ export default async function DashboardPage() {
           hint={`${num(recyclable, 1)} recycle · ${num(reject, 1)} reject`}
         />
         <Stat
-          label="Waste reduction (7d)"
+          label="Waste vs assumed baseline (7d)"
           value={pct(reduction7.reductionPct)}
           tone={reduction7.reductionPct >= 0 ? "brand" : "danger"}
-          hint={`vs ${num(baseline)} kg/day baseline`}
+          hint={`vs ${num(baseline)} kg/day assumed baseline; not verified savings`}
         />
       </div>
 

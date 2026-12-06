@@ -29,7 +29,7 @@ export async function createStudent(fd: FormData) {
   const department = str(fd, "department");
   const year = toNumber(str(fd, "year"), 1);
   const residence = str(fd, "residence", "HOSTEL");
-  const hostel = str(fd, "hostel");
+  const hostel = "";
   const email = str(fd, "email");
 
   if (!studentId || !name) fail(path, "Student ID and name are required.");
@@ -62,7 +62,7 @@ export async function updateStudent(fd: FormData) {
         department: str(fd, "department"),
         year,
         residence: str(fd, "residence", "HOSTEL"),
-        hostel: str(fd, "hostel") || null,
+        hostel: null,
         email: str(fd, "email") || null,
       },
     });

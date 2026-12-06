@@ -23,7 +23,7 @@ import type { DishCategory } from "@/lib/demo/rishihood/recipes";
 // scholars, plus ~200 staff who eat breakfast and lunch in the mess.
 const CAMPUS = {
   name: "Rishihood University",
-  enrolled: 2500,
+  enrolled: 2400,
   staff: 200,
   staffMeals: ["BREAKFAST", "LUNCH"],
 };
@@ -269,8 +269,8 @@ export async function seedDemoCampus() {
   );
 
   // ---- Students ---------------------------------------------------------
-  // Unified residential campus with 2 dining halls (no separate hostels):
-  // Pushpa Devi Dining serves 75% of diners (3x) and Main Dining serves 25%.
+  // Dining hall choice is independent of residence. The 75/25 split is a
+  // demonstration assumption based on relative capacity, not an assignment.
   console.log(`  • generating ${ENROLLED.toLocaleString()} campus diners…`);
   const curYear = new Date().getFullYear();
   const studentRows = Array.from({ length: ENROLLED }, (_, i) => {
@@ -278,20 +278,19 @@ export async function seedDemoCampus() {
     const year = YEARS[Math.floor(rand() * YEARS.length)];
     const first = FIRST[Math.floor(rand() * FIRST.length)];
     const last = LAST[Math.floor(rand() * LAST.length)];
-    const assignedMess = i % 4 === 0 ? "Main Dining" : "Pushpa Devi Dining";
     return {
       studentId: `RU${curYear - year}${dept}${String(i + 1).padStart(4, "0")}`,
       name: `${first} ${last}`,
       department: dept,
       year,
       residence: "HOSTEL",
-      hostel: assignedMess,
+      hostel: null,
       email: `student${i + 1}@rishihood.example`,
       active: true,
     };
   });
   await prisma.student.createMany({ data: studentRows });
-  const students = await prisma.student.findMany({ select: { id: true, residence: true, hostel: true } });
+  const students = await prisma.student.findMany({ select: { id: true } });
 
   // ---- Stations (Rishihood's 2 campus messes: 3:1 capacity ratio) --------
   await prisma.station.createMany({
@@ -379,7 +378,7 @@ export async function seedDemoCampus() {
         date,
         studentId: st.id,
         present,
-        location: st.hostel ?? "Pushpa Devi Dining",
+        location: present ? (rand() < 0.75 ? "Pushpa Devi Dining" : "Main Dining") : null,
         breakfast: present && rand() < MEAL_CONFIG.BREAKFAST.participation,
         lunch: present && rand() < MEAL_CONFIG.LUNCH.participation,
         snacks: present && rand() < MEAL_CONFIG.SNACKS.participation,
@@ -393,6 +392,10 @@ export async function seedDemoCampus() {
       const cfg = MEAL_CONFIG[mealType];
       // The menu comes from the published weekly rotation, not a fixed list.
       const menuDishNames = [...(WEEK_MENU[weekday]?.[mealType] ?? [])];
+      // Each demo day includes one sweet; this is a menu assumption, not a measured menu.
+      if (mealType === "LUNCH" && !Object.values(WEEK_MENU[weekday] ?? {}).flat().some((name) => dishByName[name]?.category === "DESSERT")) {
+        menuDishNames.push("Gulab Jamun");
+      }
       if (event?.specialMenu?.meal === mealType && !menuDishNames.includes(event.specialMenu.dish)) {
         menuDishNames.push(event.specialMenu.dish);
       }

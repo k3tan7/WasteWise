@@ -106,25 +106,26 @@ export async function adjustStock(fd: FormData) {
 
   // Receipts add stock; consumption/waste subtract. Adjustments can be signed.
   const signed = type === "RECEIPT" ? Math.abs(quantity) : type === "ADJUSTMENT" ? quantity : -Math.abs(quantity);
-  const current = ing!.inventory?.quantity ?? 0;
-  const next = round(Math.max(0, current + signed), 2);
-
-  await prisma.$transaction([
-    prisma.inventoryItem.upsert({
-      where: { ingredientId },
-      update: { quantity: next, lastRestockedAt: signed > 0 ? new Date() : undefined },
-      create: { ingredientId, quantity: next, lastRestockedAt: signed > 0 ? new Date() : null },
-    }),
-    prisma.inventoryTransaction.create({
-      data: {
-        ingredientId,
-        type,
-        quantity: signed,
-        balanceAfter: next,
-        note: str(fd, "note") || null,
-      },
-    }),
-  ]);
+  let next: number;
+  try {
+    next = await prisma.$transaction(async (tx) => {
+      const inventory = await tx.inventoryItem.findUnique({ where: { ingredientId } });
+      const balance = round((inventory?.quantity ?? 0) + signed, 2);
+      if (balance < 0) throw new Error("INSUFFICIENT_STOCK");
+      await tx.inventoryItem.upsert({
+        where: { ingredientId },
+        update: { quantity: balance, lastRestockedAt: signed > 0 ? new Date() : undefined },
+        create: { ingredientId, quantity: balance, lastRestockedAt: signed > 0 ? new Date() : null },
+      });
+      await tx.inventoryTransaction.create({
+        data: { ingredientId, type, quantity: signed, balanceAfter: balance, note: str(fd, "note") || null },
+      });
+      return balance;
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === "INSUFFICIENT_STOCK") fail(path, "Insufficient stock for this transaction.");
+    fail(path, "Could not update stock. Please try again.");
+  }
 
   refresh();
   success(path, `${type === "RECEIPT" ? "Received" : type === "CONSUMPTION" ? "Consumed" : "Adjusted"} ${Math.abs(quantity)} ${ing!.unit} of ${ing!.name}. New stock: ${next} ${ing!.unit}.`);

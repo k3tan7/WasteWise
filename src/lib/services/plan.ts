@@ -36,7 +36,7 @@ export async function buildPurchasePlan(date: Date, horizonDays = 4): Promise<{
     const meal = await prisma.meal.findUnique({
       where: { date_mealType: { date: startOfDay(menu.date), mealType: menu.mealType } },
     });
-    if (meal?.actualConsumption) {
+    if (meal?.actualConsumption != null) {
       consumers = meal.actualConsumption;
       source = "actual consumption";
     } else {

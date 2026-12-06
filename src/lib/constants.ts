@@ -110,13 +110,13 @@ export const LOCATIONS = ["Pushpa Devi Dining", "Main Dining"];
 // are only the default seeds. The UI must not present them as guaranteed.
 export const DEFAULT_SETTINGS = {
   campus_name: { value: "Rishihood University", label: "Campus name", type: "TEXT", category: "general" },
-  enrolled_students: { value: "2500", label: "Enrolled students (all residential)", type: "NUMBER", category: "general" },
-  staff_count: { value: "200", label: "Campus staff (eat breakfast & lunch)", type: "NUMBER", category: "general" },
+  enrolled_students: { value: "2400", label: "Enrolled students (approximate)", type: "NUMBER", category: "general" },
+  staff_count: { value: "200", label: "Campus staff and faculty (approximate)", type: "NUMBER", category: "general" },
   day_scholars: { value: "0", label: "Day scholars", type: "NUMBER", category: "general" },
   currency: { value: "INR", label: "Currency", type: "TEXT", category: "general" },
   baseline_waste_kg_per_day: {
     value: "135",
-    label: "Pre-platform baseline food waste (kg/day)",
+    label: "Assumed total food waste baseline (kg/day; verify before reporting savings)",
     type: "NUMBER",
     category: "sustainability",
   },

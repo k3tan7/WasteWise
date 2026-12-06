@@ -26,6 +26,7 @@ const FALLBACK_AUTH_SECRET = "wastewise-production-demo-secret-key-32chars-secur
 
 async function isValid(token: string | undefined): Promise<boolean> {
   if (!token) return false;
+  if (process.env.NODE_ENV === "production" && (!process.env.AUTH_SECRET || process.env.AUTH_SECRET.length < 32)) return false;
   const secret = process.env.AUTH_SECRET && process.env.AUTH_SECRET.length >= 16
     ? process.env.AUTH_SECRET
     : FALLBACK_AUTH_SECRET;
