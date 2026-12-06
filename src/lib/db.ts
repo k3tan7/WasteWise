@@ -55,12 +55,13 @@ function isServerlessReadOnlyFs(): boolean {
  * Resolve a writable SQLite `file:` URL for both local development and
  * read-only serverless runtimes (Vercel `/var/task` -> writable `/tmp/wastewise.db`).
  *
- * Also safely ignores leftover non-SQLite `DATABASE_URL` values (e.g. a prior
- * `postgresql://` connection string in deployment env vars) while the schema
- * uses `provider = "sqlite"`.
+ * WASTEWISE_SQLITE_DEMO=true explicitly selects the bundled demo database,
+ * even if the deployment also has a non-SQLite DATABASE_URL configured.
+ * Without that opt-in, incompatible URLs fail rather than being ignored.
  */
 function resolveDatabaseUrl(): string {
-  const rawUrl = process.env.DATABASE_URL?.trim();
+  const demoOverride = process.env.WASTEWISE_SQLITE_DEMO === "true";
+  const rawUrl = demoOverride ? undefined : process.env.DATABASE_URL?.trim();
   const isCustomSqlitePath = Boolean(
     rawUrl &&
       rawUrl.startsWith("file:") &&
