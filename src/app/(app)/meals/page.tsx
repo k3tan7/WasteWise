@@ -36,7 +36,8 @@ export default async function MealsPage({
 }) {
   await requireRole(["ADMIN", "MESS_MANAGER"]);
   const sp = await searchParams;
-  const date = sp.date ? startOfDay(new Date(sp.date)) : startOfDay(new Date());
+  const selectedDate = sp.date ? new Date(`${sp.date}T00:00:00`) : new Date();
+  const date = startOfDay(Number.isNaN(selectedDate.getTime()) ? new Date() : selectedDate);
   const dateISO = toISODate(date);
 
   const [meals, menus, attendance, settings] = await Promise.all([
@@ -192,18 +193,18 @@ export default async function MealsPage({
                   </div>
 
                   <div className="mt-4 flex flex-wrap gap-2">
-                    <form action={generateMealPrediction}>
+                    {m.actualConsumption == null && date >= startOfDay(new Date()) && <form action={generateMealPrediction}>
                       <input type="hidden" name="redirectTo" value={qs} />
                       <input type="hidden" name="mealId" value={m.id} />
                       <SubmitButton variant="secondary" size="sm" pendingLabel="Forecasting…">
                         <Sparkles className="h-3.5 w-3.5" /> {m.predictedConsumption ? "Re-forecast" : "Generate forecast"}
                       </SubmitButton>
-                    </form>
+                    </form>}
                     <Modal
-                      trigger="Complete meal"
+                      trigger={m.status === "COMPLETED" ? "Update meal" : "Complete meal"}
                       size="sm"
                       title={`Complete ${MEAL_LABEL[m.mealType]}`}
-                      description="Record actual preparation, consumption and waste."
+                      description="Record portions prepared and served. Food waste recorded here is unassigned to a hall until classified in Waste Management."
                     >
                       <form action={completeMeal} className="space-y-3">
                         <input type="hidden" name="redirectTo" value={qs} />
@@ -226,8 +227,7 @@ export default async function MealsPage({
                           <Textarea name="notes" defaultValue={m.notes ?? ""} className="min-h-[48px]" />
                         </Field>
                         <p className="text-[11px] text-ink-400">
-                          Saving closes the prediction learning loop: the forecast error is stored against this meal to improve
-                          future forecasts.
+                          Existing hall-level waste records are preserved. To change an existing waste total, edit its records in Waste Management first.
                         </p>
                         <div className="flex justify-end">
                           <SubmitButton>Save & complete</SubmitButton>

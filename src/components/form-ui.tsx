@@ -53,7 +53,7 @@ export function Modal({
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="px-5 py-5 sm:px-6">{children}</div>
+        <div className="px-5 py-5 sm:px-6" onSubmitCapture={() => dialogRef.current?.close()}>{children}</div>
       </dialog>
     </>
   );

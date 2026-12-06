@@ -96,12 +96,8 @@ function resolveDatabaseUrl(): string {
   // Serverless host (Vercel / AWS Lambda): copy bundled DB to writable /tmp/wastewise.db
   const target = path.join("/tmp", "wastewise.db");
   try {
-    const bundledStat = statSync(bundled);
     const targetStat = existsSync(target) ? statSync(target) : null;
-    const needsCopy =
-      !targetStat ||
-      targetStat.size < bundledStat.size ||
-      targetStat.mtimeMs < bundledStat.mtimeMs;
+    const needsCopy = !targetStat;
 
     if (needsCopy) {
       mkdirSync("/tmp", { recursive: true });

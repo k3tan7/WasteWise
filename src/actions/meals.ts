@@ -6,8 +6,9 @@ import { requireRole } from "@/lib/auth";
 import { fail, success, redirectTarget } from "@/lib/flash";
 import { toNumber } from "@/lib/csv";
 import { startOfDay, round } from "@/lib/utils";
+import { MEAL_TYPES } from "@/lib/constants";
 import { forecastMeal } from "@/lib/services/forecast";
-import { recordDemandPrediction, scoreMlPrediction } from "@/lib/services/ml-forecast";
+import { recordDemandPrediction } from "@/lib/services/ml-forecast";
 
 const ALLOWED = ["ADMIN", "MESS_MANAGER"] as const;
 
@@ -29,21 +30,23 @@ export async function createMeal(fd: FormData) {
   await requireRole([...ALLOWED]);
   const path = redirectTarget(fd, "/meals");
   const dateRaw = str(fd, "date");
-  const date = dateRaw ? startOfDay(new Date(dateRaw)) : null;
+  const date = dateRaw ? startOfDay(new Date(`${dateRaw}T00:00:00`)) : null;
   const mealType = str(fd, "mealType", "LUNCH");
   if (!date || Number.isNaN(date.getTime())) fail(path, "A valid date is required.");
 
   const expectedStudents = toNumber(str(fd, "expectedStudents"), 0);
   const menuId = str(fd, "menuId") || null;
+  if (!MEAL_TYPES.some((type) => type === mealType)) fail(path, "Select a valid meal.");
+  if (!Number.isInteger(expectedStudents) || expectedStudents < 0) fail(path, "Expected students must be a non-negative whole number.");
+  if (menuId) {
+    const menu = await prisma.menu.findUnique({ where: { id: menuId } });
+    if (!menu || menu.mealType !== mealType || menu.date.getTime() !== date!.getTime()) fail(path, "Select a menu for the same date and meal.");
+  }
 
   try {
-    await prisma.meal.upsert({
-      where: { date_mealType: { date: date!, mealType } },
-      update: { expectedStudents, menuId },
-      create: { date: date!, mealType, expectedStudents, menuId, status: "PLANNED" },
-    });
+    await prisma.meal.create({ data: { date: date!, mealType, expectedStudents, menuId, status: "PLANNED" } });
   } catch {
-    fail(path, "Could not create meal.");
+    fail(path, "Could not create the meal. A meal for this date and session may already exist.");
   }
   refresh();
   success(path, `Meal created for ${dateRaw} · ${mealType}.`);
@@ -143,7 +146,7 @@ export async function generateAllPredictions(fd: FormData) {
  * plate/unserved waste entries, and close the prediction learning loop.
  */
 export async function completeMeal(fd: FormData) {
-  await requireRole([...ALLOWED]);
+  const user = await requireRole([...ALLOWED]);
   const path = redirectTarget(fd, "/meals");
   const mealId = str(fd, "mealId");
   const meal = await prisma.meal.findUnique({ where: { id: mealId } });
@@ -154,60 +157,48 @@ export async function completeMeal(fd: FormData) {
   const unservedKg = toNumber(str(fd, "unservedKg"), 0);
   const plateWasteKg = toNumber(str(fd, "plateWasteKg"), 0);
 
-  if (actualConsumption > actualPrep && actualPrep > 0)
-    fail(path, "Consumption cannot exceed the quantity prepared. Check the numbers and try again.");
+  if (![actualPrep, actualConsumption, unservedKg, plateWasteKg].every((n) => Number.isFinite(n) && n >= 0))
+    fail(path, "Enter valid, non-negative quantities.");
+  if (!Number.isInteger(actualPrep) || !Number.isInteger(actualConsumption))
+    fail(path, "Prepared and served meals must be whole numbers.");
+  if (actualConsumption > actualPrep)
+    fail(path, "Meals served cannot exceed the number prepared.");
 
-  const totalWasteKg = round(unservedKg + plateWasteKg, 2);
-
-  await prisma.meal.update({
-    where: { id: mealId },
-    data: {
-      actualPrep,
-      actualConsumption,
-      unservedKg,
-      plateWasteKg,
-      totalWasteKg,
-      status: "COMPLETED",
-      notes: str(fd, "notes") || null,
-    },
-  });
-
-  // Replace this meal's plate / unserved food-waste records so totals stay truthful.
-  await prisma.wasteRecord.deleteMany({
-    where: { mealId, category: "FOOD", source: { in: ["PLATE", "UNSERVED"] } },
-  });
-  const rows = [] as { category: string; subCategory: string; source: string; weightKg: number }[];
-  if (plateWasteKg > 0)
-    rows.push({ category: "FOOD", subCategory: "PLATE", source: "PLATE", weightKg: plateWasteKg });
-  if (unservedKg > 0)
-    rows.push({ category: "FOOD", subCategory: "UNSERVED", source: "UNSERVED", weightKg: unservedKg });
-  if (rows.length) {
-    await prisma.wasteRecord.createMany({
-      data: rows.map((r) => ({
-        date: startOfDay(meal!.date),
-        mealType: meal!.mealType,
-        mealId: meal!.id,
-        location: "Pushpa Devi Dining",
-        treatmentDestination: "COMPOST",
-        ...r,
-      })),
-    });
+  const previous = await prisma.wasteRecord.findMany({ where: { mealId, category: "FOOD" } });
+  const totalFor = (source: string) => round(previous.filter((r) => r.source === source).reduce((sum, r) => sum + r.weightKg, 0), 2);
+  const existingPlate = totalFor("PLATE");
+  const existingUnserved = totalFor("UNSERVED");
+  if ((existingPlate > 0 && Math.abs(existingPlate - plateWasteKg) > 0.01) ||
+      (existingUnserved > 0 && Math.abs(existingUnserved - unservedKg) > 0.01)) {
+    fail(path, "This meal already has waste records. Edit those in Waste Management to preserve hall-level entries, then complete the meal.");
   }
+  const otherFoodWaste = previous.filter((r) => r.source !== "PLATE" && r.source !== "UNSERVED").reduce((sum, r) => sum + r.weightKg, 0);
+  const totalWasteKg = round(unservedKg + plateWasteKg + otherFoodWaste, 2);
+  const rows = [
+    ...(existingPlate === 0 && plateWasteKg > 0 ? [{ source: "PLATE", weightKg: plateWasteKg }] : []),
+    ...(existingUnserved === 0 && unservedKg > 0 ? [{ source: "UNSERVED", weightKg: unservedKg }] : []),
+  ];
 
-  // Learning loop: close the prediction error for this meal.
-  const prediction = await prisma.mealPrediction.findUnique({
-    where: { date_mealType: { date: startOfDay(meal!.date), mealType: meal!.mealType } },
-  });
-  if (prediction) {
-    await prisma.mealPrediction.update({
-      where: { id: prediction.id },
-      data: { actualConsumption, error: actualConsumption - prediction.predictedConsumption },
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.meal.update({ where: { id: mealId }, data: { actualPrep, actualConsumption, unservedKg, plateWasteKg, totalWasteKg, status: "COMPLETED", notes: str(fd, "notes") || null } });
+      if (rows.length) await tx.wasteRecord.createMany({ data: rows.map((r) => ({
+        date: startOfDay(meal!.date), mealType: meal!.mealType, mealId: meal!.id,
+        location: "Unassigned", category: "FOOD", subCategory: r.source, source: r.source,
+        weightKg: r.weightKg, treatmentDestination: "PENDING", recordedBy: user.name,
+      })) });
+      const prediction = await tx.mealPrediction.findUnique({ where: { date_mealType: { date: startOfDay(meal!.date), mealType: meal!.mealType } } });
+      if (prediction) await tx.mealPrediction.update({ where: { id: prediction.id }, data: { actualConsumption, error: actualConsumption - prediction.predictedConsumption } });
+      const mlPredictions = await tx.mlPrediction.findMany({ where: { date: startOfDay(meal!.date), mealType: meal!.mealType, kind: { in: ["DEMAND", "WASTE"] } } });
+      for (const modelPrediction of mlPredictions) {
+        const actual = modelPrediction.kind === "DEMAND" ? actualConsumption : totalWasteKg;
+        await tx.mlPrediction.update({ where: { id: modelPrediction.id }, data: { actual, error: round(actual - modelPrediction.predicted, 3), scoredAt: new Date() } });
+      }
     });
+  } catch (error) {
+    console.error("Failed to complete meal", error);
+    fail(path, "Could not save this meal. Please check the values and try again.");
   }
-
-  // Close the ML learning loop too: attach actuals to stored ML predictions.
-  await scoreMlPrediction("DEMAND", meal!.date, meal!.mealType, actualConsumption);
-  if (totalWasteKg > 0) await scoreMlPrediction("WASTE", meal!.date, meal!.mealType, totalWasteKg);
 
   refresh();
   success(path, `${meal!.mealType} completed — ${actualConsumption} diners, ${totalWasteKg} kg food waste recorded.`);

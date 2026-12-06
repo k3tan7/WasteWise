@@ -37,3 +37,9 @@ test("dashboard trend distinguishes missing data from a recorded zero", async ()
   const result = plateWasteTrend(end, [{ date: end, weightKg: 0 }], 2);
   assert.deepEqual(result.map((day) => day.Plate), [null, 0]);
 });
+
+
+test("action feedback preserves the selected date without duplicating query strings", async () => {
+  const { flashUrl } = await import("../src/lib/flash-url");
+  assert.equal(flashUrl("/meals?date=2026-12-07&error=old#meal", { ok: "Meal saved" }), "/meals?date=2026-12-07&ok=Meal+saved#meal");
+});
