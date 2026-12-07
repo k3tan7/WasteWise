@@ -9,6 +9,12 @@ const features = [
   { number: "03", icon: Scale, title: "Understand every stream", body: "Record plate waste, kitchen waste and unserved food to see where attention is needed." },
 ];
 
+const contactLinks = [
+  { label: "wastebywise@gmail.com", href: "mailto:wastebywise@gmail.com" },
+  { label: "Instagram · @wastebywise", href: "https://www.instagram.com/wastebywise/" },
+  { label: "X · @WastebyWise", href: "https://x.com/WastebyWise/all" },
+];
+
 export default function LandingPage() {
   return <div className="min-h-screen bg-[#f8f9f5] text-ink-900">
     <header className="border-b border-ink-200/80 bg-[#f8f9f5]"><div className="mx-auto flex h-20 max-w-[1440px] items-center justify-between gap-5 px-5 sm:px-8 lg:px-12"><BrandLink className="inline-flex"><LogoLockup variant="light" animated={false} className="h-10 w-auto" /></BrandLink><nav className="hidden items-center gap-9 text-[13px] font-medium text-ink-500 md:flex"><a href="#platform" className="hover:text-ink-900">Platform</a><a href="#approach" className="hover:text-ink-900">Our approach</a><a href="#campus" className="hover:text-ink-900">For campuses</a></nav><Link href="/login" className="inline-flex items-center gap-3 rounded-lg bg-brand-800 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-brand-900">Open workspace <ArrowRight className="h-4 w-4" /></Link></div></header>
@@ -20,6 +26,22 @@ export default function LandingPage() {
     <section id="platform" className="border-y border-ink-200 bg-white"><div className="mx-auto max-w-[1440px] px-5 py-20 sm:px-8 lg:px-12 lg:py-28"><div className="flex flex-col justify-between gap-4 md:flex-row md:items-end"><div><p className="text-[11px] font-semibold uppercase tracking-[0.15em] text-brand-600">The platform</p><h2 className="mt-4 max-w-xl text-3xl font-semibold tracking-[-0.04em] sm:text-4xl">Small decisions.<br /><span className="font-normal italic text-brand-600">A more thoughtful system.</span></h2></div><p className="max-w-sm text-sm leading-6 text-ink-500">One place to turn daily food operations into better-informed decisions.</p></div><div className="mt-14 grid gap-8 md:grid-cols-3 md:gap-0">{features.map((f) => <div key={f.number} className="border-t border-ink-200 pt-6 md:border-r md:px-8 md:first:pl-0 md:last:border-r-0"><div className="flex items-center justify-between"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-700"><f.icon className="h-5 w-5" /></span><span className="text-[11px] text-ink-400">{f.number} / 03</span></div><h3 className="mt-8 text-lg font-semibold tracking-tight">{f.title}</h3><p className="mt-3 max-w-sm text-sm leading-6 text-ink-500">{f.body}</p></div>)}</div></div></section>
     <section id="approach" className="mx-auto grid max-w-[1440px] gap-10 px-5 py-20 sm:px-8 lg:grid-cols-2 lg:items-center lg:px-12 lg:py-28"><div><p className="text-[11px] font-semibold uppercase tracking-[0.15em] text-brand-600">A more considered approach</p><h2 className="mt-4 max-w-xl text-3xl font-semibold tracking-[-0.04em] sm:text-4xl">Built around the work that matters.</h2></div><p id="campus" className="max-w-lg text-base leading-7 text-ink-500">From campus dining halls to the people planning tomorrow’s menu, WasteWise makes essential information easier to see, share and act on. The demo uses simulated data so teams can explore the workflow.</p></section>
     <section className="mx-5 mb-5 rounded-[24px] bg-brand-900 px-7 py-12 text-white sm:mx-8 sm:px-12 lg:mx-12 lg:py-16"><div className="mx-auto flex max-w-[1344px] flex-col justify-between gap-7 sm:flex-row sm:items-end"><div><p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#b4cbb2]">WasteWise for campus</p><h2 className="mt-4 text-3xl font-medium tracking-[-0.04em] sm:text-4xl">Make room for better decisions.</h2><p className="mt-3 text-sm text-white/60">Predict. Prevent. Recover. Transform.</p></div><Link href="/login" className="inline-flex items-center justify-center gap-5 self-start rounded-xl bg-white px-5 py-3.5 text-sm font-semibold text-brand-900 hover:bg-brand-50">Explore the demo <ArrowRight className="h-4 w-4" /></Link></div></section></main>
-    <footer className="mx-auto flex max-w-[1440px] flex-wrap justify-between gap-3 px-5 py-7 text-xs text-ink-400 sm:px-8 lg:px-12"><span>© {new Date().getFullYear()} WasteWise</span><span>Made for more thoughtful food operations.</span></footer>
+    <footer className="mx-auto flex max-w-[1440px] flex-col gap-5 px-5 py-7 text-sm sm:px-8 md:flex-row md:items-center md:justify-between lg:px-12">
+      <p className="text-ink-500">© {new Date().getFullYear()} WasteWise</p>
+      <nav aria-label="Contact WasteWise">
+        <ul className="flex flex-wrap gap-x-6 gap-y-3">
+          {contactLinks.map(({ label, href }) => (
+            <li key={href}>
+              <a
+                href={href}
+                className="rounded-sm font-medium text-ink-700 underline decoration-ink-300 underline-offset-4 hover:text-brand-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-700"
+              >
+                {label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </footer>
   </div>;
 }
