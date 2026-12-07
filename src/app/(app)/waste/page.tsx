@@ -169,7 +169,7 @@ export default async function WastePage({
                     </Select>
                   </Field>
                   <Field label="Treatment destination">
-                    <Select name="treatmentDestination" defaultValue="COMPOST">
+                    <Select name="treatmentDestination" defaultValue="PENDING">
                       {TREATMENT_DESTINATIONS.map((d) => (
                         <option key={d} value={d}>
                           {d}

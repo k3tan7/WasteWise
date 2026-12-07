@@ -855,9 +855,9 @@ export async function seedDemoCampus() {
     const end = isActive ? null : addDays(today, -(b * 4));
     const start = isActive ? addDays(today, -4) : addDays(end!, -cycleDays);
     const inputKg = isActive ? round(310 + rand() * 40, 0) : round(360 + rand() * 75, 0);
-    const low = method === "COMPOSTING" ? inputKg * 0.2 : inputKg * 0.65;
-    const high = method === "COMPOSTING" ? inputKg * 0.3 : inputKg * 0.75;
-    const outputKg = isActive ? null : round(inputKg * (method === "COMPOSTING" ? 0.25 : 0.68), 0);
+    const low = method === "COMPOSTING" ? inputKg * 0.2 : inputKg * 0.06 * 0.8;
+    const high = method === "COMPOSTING" ? inputKg * 0.3 : inputKg * 0.06 * 1.2;
+    const outputKg = isActive ? null : round(inputKg * (method === "COMPOSTING" ? 0.25 : 0.06), 1);
     const batch = await prisma.treatmentBatch.create({
       data: {
         code: `BATCH-2026-${String(b + 1).padStart(3, "0")}`,

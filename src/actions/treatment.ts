@@ -80,49 +80,36 @@ export async function completeBatch(fd: FormData) {
   const id = str(fd, "id");
   const batch = await prisma.treatmentBatch.findUnique({ where: { id } });
   if (!batch) fail(path, "Batch not found.");
-  const outputKg = toNumber(str(fd, "outputKg"), 0);
-
-  await prisma.treatmentBatch.update({
-    where: { id },
-    data: { status: "COMPLETED", outputKg, endDate: startOfDay(new Date(str(fd, "endDate") || Date.now())) },
-  });
-
-  // Record the primary output (and digestate for anaerobic digestion).
-  const settings = await getSettings();
-  const range = expectedRange(batch!.method, batch!.inputKg, settings);
-  const type = batch!.method === "COMPOSTING" ? "COMPOST" : batch!.method === "ANAEROBIC_DIGESTION" ? "BIOGAS" : "COMPOST";
-  const existing = await prisma.treatmentOutput.count({ where: { batchId: id, type } });
-  if (existing === 0 && outputKg > 0) {
-    await prisma.treatmentOutput.create({
-      data: {
-        batchId: id,
-        type,
-        unit: range.unit,
-        quantity: outputKg,
+  const rawOutput = str(fd, "outputKg");
+  const output = rawOutput === "" ? NaN : Number(rawOutput);
+  const endDate = startOfDay(new Date(str(fd, "endDate") || Date.now()));
+  if (!Number.isFinite(output) || output < 0) fail(path, "Enter a valid non-negative output.");
+  if (Number.isNaN(endDate.getTime()) || endDate < startOfDay(batch!.startDate)) fail(path, "End date must be on or after the start date.");
+  const type = batch!.method === "COMPOSTING" ? "COMPOST" : batch!.method === "ANAEROBIC_DIGESTION" ? "BIOGAS" : "RECYCLED";
+  const unit = type === "BIOGAS" ? "m3" : "kg";
+  try {
+    await prisma.$transaction(async (tx) => {
+      const claimed = await tx.treatmentBatch.updateMany({ where: { id, status: { in: ["ACTIVE", "PLANNED"] } }, data: { status: "COMPLETED", outputKg: output, endDate } });
+      if (!claimed.count) throw new Error("This batch is already completed.");
+      const existing = await tx.treatmentOutput.count({ where: { batchId: id, type } });
+      if (existing && output > 0) throw new Error("This batch already has a primary output. Review its output records before completing it.");
+      if (output > 0) await tx.treatmentOutput.create({ data: {
+        batchId: id, type, unit, quantity: output,
         reuseDestination: str(fd, "destination") || batch!.destination || null,
         quality: str(fd, "quality") || null,
-      },
+      } });
+      await tx.alert.create({ data: {
+        type: "BATCH_COMPLETE", severity: "SUCCESS", title: `Batch ${batch!.code} completed`,
+        message: `${batch!.inputKg} kg processed with ${output} ${unit} of output recorded.`,
+        entityType: "TreatmentBatch", entityId: id,
+      } });
     });
-    if (batch!.method === "ANAEROBIC_DIGESTION" && range.digestate) {
-      await prisma.treatmentOutput.create({
-        data: { batchId: id, type: "DIGESTATE", unit: "kg", quantity: range.digestate, reuseDestination: "Agriculture Dept. Farm" },
-      });
-    }
+  } catch (error) {
+    fail(path, error instanceof Error && (error.message.includes("already") || error.message.includes("primary output")) ? error.message : "Could not complete the batch.");
   }
 
-  await prisma.alert.create({
-    data: {
-      type: "BATCH_COMPLETE",
-      severity: "SUCCESS",
-      title: `Batch ${batch!.code} completed`,
-      message: `${batch!.inputKg} kg processed with ${outputKg} ${range.unit} of usable output recorded.`,
-      entityType: "TreatmentBatch",
-      entityId: id,
-    },
-  });
-
   refresh();
-  success(path, `Batch ${batch!.code} completed — ${outputKg} ${range.unit} output recorded.`);
+  success(path, `Batch ${batch!.code} completed — ${output} ${unit} output recorded.`);
 }
 
 export async function addOutput(fd: FormData) {
@@ -133,11 +120,14 @@ export async function addOutput(fd: FormData) {
   const quantity = toNumber(str(fd, "quantity"), 0);
   if (!batchId) fail(path, "Select a batch.");
   if (quantity <= 0) fail(path, "Quantity must be greater than zero.");
+  if (!["COMPOST", "BIOGAS", "DIGESTATE", "RECYCLED"].includes(type)) fail(path, "Select a valid output type.");
+  const unit = str(fd, "unit", "kg").replace("³", "3");
+  if (unit !== (type === "BIOGAS" ? "m3" : "kg")) fail(path, type === "BIOGAS" ? "Biogas output must be recorded in m³." : "This output must be recorded in kg.");
   await prisma.treatmentOutput.create({
     data: {
       batchId,
       type,
-      unit: str(fd, "unit", "kg"),
+      unit,
       quantity,
       reuseDestination: str(fd, "reuseDestination") || null,
       quality: str(fd, "quality") || null,
@@ -161,21 +151,19 @@ export async function recordReuse(fd: FormData) {
   const remaining = output!.quantity - output!.reusedQuantity;
   if (quantity > remaining + 0.001) fail(path, `Only ${round(remaining, 1)} ${output!.unit} of that output remains to be reused.`);
 
-  await prisma.$transaction([
-    prisma.reuseRecord.create({
-      data: {
-        outputId,
-        destination,
-        quantity,
-        date: startOfDay(new Date(str(fd, "date") || Date.now())),
-        note: str(fd, "note") || null,
-      },
-    }),
-    prisma.treatmentOutput.update({
-      where: { id: outputId },
-      data: { reusedQuantity: round(output!.reusedQuantity + quantity, 2), reuseDestination: destination },
-    }),
-  ]);
+  try {
+    await prisma.$transaction(async (tx) => {
+      const updated = await tx.treatmentOutput.updateMany({
+        where: { id: outputId, reusedQuantity: output!.reusedQuantity },
+        data: { reusedQuantity: round(output!.reusedQuantity + quantity, 2), reuseDestination: destination },
+      });
+      if (!updated.count) throw new Error("The available quantity changed. Please refresh and try again.");
+      await tx.reuseRecord.create({ data: {
+        outputId, destination, quantity, date: startOfDay(new Date(str(fd, "date") || Date.now())), note: str(fd, "note") || null,
+      } });
+    });
+  } catch { fail(path, "Could not record reuse. Check the available quantity and try again."); }
+
   refresh();
   success(path, `${quantity} ${output!.unit} of ${output!.type.toLowerCase()} recorded as reused at ${destination}.`);
 }

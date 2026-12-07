@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { X } from "lucide-react";
 import { buttonClass } from "@/components/ui";
@@ -29,13 +29,16 @@ export function Modal({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descriptionId = useId();
+  const [open, setOpen] = useState(false);
+  useEffect(() => { if (open && !dialogRef.current?.open) dialogRef.current?.showModal(); }, [open]);
   return (
     <>
-      <button type="button" className={buttonClass(variant, size)} onClick={() => dialogRef.current?.showModal()}>
+      <button type="button" className={buttonClass(variant, size)} onClick={() => setOpen(true)}>
         {trigger}
       </button>
       <dialog
         ref={dialogRef}
+        onClose={() => setOpen(false)}
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         className={cn(
@@ -53,7 +56,7 @@ export function Modal({
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="px-5 py-5 sm:px-6" onSubmitCapture={() => dialogRef.current?.close()}>{children}</div>
+        <div className="px-5 py-5 sm:px-6" onSubmitCapture={() => dialogRef.current?.close()}>{open ? children : null}</div>
       </dialog>
     </>
   );

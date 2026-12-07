@@ -34,7 +34,7 @@ const METHOD_LABEL: Record<string, string> = {
   RECYCLING: "Recycling",
 };
 const STATUS_VARIANT: Record<string, string> = { PLANNED: "info", ACTIVE: "warning", COMPLETED: "success" };
-const TYPE_LABEL: Record<string, string> = { COMPOST: "Compost", BIOGAS: "Biogas", DIGESTATE: "Digestate" };
+const TYPE_LABEL: Record<string, string> = { COMPOST: "Compost", BIOGAS: "Biogas", DIGESTATE: "Digestate", RECYCLED: "Recycled material" };
 
 export default async function TreatmentPage({
   searchParams,
@@ -61,7 +61,8 @@ export default async function TreatmentPage({
     return { type: t, generated, reused, remaining: Math.max(0, generated - reused), unit: rows[0]?.unit ?? "kg" };
   });
 
-  const totalInput = batches.reduce((a, b) => a + b.inputKg, 0);
+  const completedBatches = batches.filter((b) => b.status === "COMPLETED");
+  const totalInput = completedBatches.reduce((a, b) => a + b.inputKg, 0);
   const compostRecovery = settingNumber(settings, "compost_yield_max_pct", 30);
   const biogasYield = settingNumber(settings, "biogas_yield_m3_per_kg", 0.06);
 
@@ -123,7 +124,7 @@ export default async function TreatmentPage({
         <Stat label="Compost generated" value={num(byType.find((b) => b.type === "COMPOST")?.generated ?? 0, 0)} unit="kg" tone="brand" />
         <Stat label="Compost reused" value={num(byType.find((b) => b.type === "COMPOST")?.reused ?? 0, 0)} unit="kg" />
         <Stat label="Biogas generated" value={num(byType.find((b) => b.type === "BIOGAS")?.generated ?? 0, 0)} unit="m³" />
-        <Stat label="Total processed" value={num(totalInput, 0)} unit="kg" hint={`${batches.length} batches`} />
+        <Stat label="Total processed" value={num(totalInput, 0)} unit="kg" hint={`${completedBatches.length} completed batches`} />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
@@ -167,9 +168,9 @@ export default async function TreatmentPage({
                       <Td className="text-xs">{METHOD_LABEL[b.method] ?? b.method}</Td>
                       <Td className="text-right tabular-nums">{num(b.inputKg, 0)} kg</Td>
                       <Td className="text-right tabular-nums text-ink-500">
-                        {num(b.expectedOutputLow, 0)}–{num(b.expectedOutputHigh, 0)}
+                        {b.method === "ANAEROBIC_DIGESTION" && b.status === "COMPLETED" ? "—" : b.expectedOutputLow == null || b.expectedOutputHigh == null ? "—" : `${num(b.expectedOutputLow, 1)}–${num(b.expectedOutputHigh, 1)} ${b.method === "ANAEROBIC_DIGESTION" ? "m³" : "kg"}`}
                       </Td>
-                      <Td className="text-right tabular-nums">{b.outputKg != null ? `${num(b.outputKg, 0)} kg` : "—"}</Td>
+                      <Td className="text-right tabular-nums">{(() => { const type = b.method === "ANAEROBIC_DIGESTION" ? "BIOGAS" : b.method === "RECYCLING" ? "RECYCLED" : "COMPOST"; const recorded = b.outputs.filter((o) => o.type === type); return recorded.length ? `${num(recorded.reduce((sum, o) => sum + o.quantity, 0), 1)} ${type === "BIOGAS" ? "m³" : "kg"}` : b.status === "COMPLETED" && b.outputKg === 0 ? `0 ${type === "BIOGAS" ? "m³" : "kg"}` : "—"; })()}</Td>
                       <Td>
                         <Badge variant={STATUS_VARIANT[b.status]}>{b.status}</Badge>
                       </Td>
@@ -181,10 +182,10 @@ export default async function TreatmentPage({
                                 <input type="hidden" name="redirectTo" value="/treatment" />
                                 <input type="hidden" name="id" value={b.id} />
                                 <p className="text-[11px] text-ink-500">
-                                  Input {num(b.inputKg, 0)} kg · expected {num(b.expectedOutputLow, 0)}–{num(b.expectedOutputHigh, 0)}.
+                                  Input {num(b.inputKg, 0)} kg · expected {b.expectedOutputLow == null || b.expectedOutputHigh == null ? "not available" : `${num(b.expectedOutputLow, 1)}–${num(b.expectedOutputHigh, 1)} ${b.method === "ANAEROBIC_DIGESTION" ? "m³" : "kg"}`}. Enter the measured output.
                                 </p>
-                                <Field label="Actual output (kg)">
-                                  <Input name="outputKg" type="number" min={0} step="0.1" required defaultValue={b.expectedOutputHigh ?? 0} />
+                                <Field label={`Actual output (${b.method === "ANAEROBIC_DIGESTION" ? "m³" : "kg"})`}>
+                                  <Input name="outputKg" type="number" min={0} step="0.1" required placeholder="Enter measured output" />
                                 </Field>
                                 <Field label="End date">
                                   <Input name="endDate" type="date" defaultValue={toISODate(new Date())} />

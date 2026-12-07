@@ -72,7 +72,7 @@ export const WASTE_SUBCATEGORIES: Record<string, string[]> = {
 
 export const TREATMENT_METHODS = ["COMPOSTING", "ANAEROBIC_DIGESTION", "RECYCLING"] as const;
 export const TREATMENT_STATUS = ["PLANNED", "ACTIVE", "COMPLETED"] as const;
-export const OUTPUT_TYPES = ["COMPOST", "BIOGAS", "DIGESTATE"] as const;
+export const OUTPUT_TYPES = ["COMPOST", "BIOGAS", "DIGESTATE", "RECYCLED"] as const;
 
 // Organisation-level reuse destinations (kept as free text in the DB, but these
 // power the dropdowns so data stays consistent).
